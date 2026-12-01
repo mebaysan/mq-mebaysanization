@@ -1,14 +1,17 @@
+import { lazy, Suspense } from 'react'
 import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router'
 
 import { useHealth } from './api/health'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchIcon } from './components/icons'
 import { ToastProvider } from './components/ToastProvider'
-import ConnectionFormPage from './pages/ConnectionFormPage'
-import ConnectionsPage from './pages/ConnectionsPage'
-import LogsPage from './pages/LogsPage'
-import ManualPage from './pages/ManualPage'
-import QueueExplorerPage from './pages/QueueExplorerPage'
+import { Skeleton } from './components/Primitives'
+
+const ConnectionFormPage = lazy(() => import('./pages/ConnectionFormPage'))
+const ConnectionsPage = lazy(() => import('./pages/ConnectionsPage'))
+const LogsPage = lazy(() => import('./pages/LogsPage'))
+const ManualPage = lazy(() => import('./pages/ManualPage'))
+const QueueExplorerPage = lazy(() => import('./pages/QueueExplorerPage'))
 
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   `rounded-lg px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
@@ -77,7 +80,16 @@ function Layout() {
         </div>
       </header>
       <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
-        <Outlet />
+        <Suspense
+          fallback={
+            <div role="status" aria-label="Loading page">
+              <span className="sr-only">Loading page…</span>
+              <Skeleton rows={4} />
+            </div>
+          }
+        >
+          <Outlet />
+        </Suspense>
       </main>
       <footer className="border-t border-line/70 bg-surface/70">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-3">
