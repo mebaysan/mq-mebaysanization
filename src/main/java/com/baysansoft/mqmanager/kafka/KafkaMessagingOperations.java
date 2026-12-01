@@ -57,6 +57,7 @@ import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DepthOutcome;
 import com.baysansoft.mqmanager.messaging.model.DestinationEntry;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
@@ -595,6 +596,11 @@ public class KafkaMessagingOperations implements ProviderMessagingOperations {
     @Override
     public CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
         return topicAdmin.copyTopic(profile, command);
+    }
+
+    @Override
+    public DeleteTopicOutcome deleteTopic(ConnectionProfile profile, String topic) {
+        return topicAdmin.deleteTopic(profile, topic);
     }
 
     @Override

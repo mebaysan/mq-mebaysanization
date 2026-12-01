@@ -28,8 +28,8 @@ consequence of what this tool is, not an oversight.
 ### There is no authentication, anywhere
 
 No login, no session, no API key. Anyone who can reach the port can list, browse, send, delete and
-purge messages on every broker you have configured, using the credentials you stored — and read the
-application's own recent log lines on the Logs page.
+purge messages, and delete Kafka topics, on every broker you have configured, using the credentials
+you stored — and read the application's own recent log lines on the Logs page.
 
 The intended deployment is a single operator on `localhost`, or behind an authenticating reverse
 proxy. Note the current default: **the server binds to all interfaces**, so on a shared network it is

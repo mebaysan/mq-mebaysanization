@@ -12,6 +12,7 @@ import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DepthOutcome;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
 import com.baysansoft.mqmanager.messaging.model.DestinationQuery;
@@ -136,6 +137,11 @@ public interface MessagingOperations {
         throw unsupportedTopicAdministration("copy");
     }
 
+    /** Deletes one named Kafka topic. */
+    default DeleteTopicOutcome deleteTopic(ConnectionProfile profile, String topic) {
+        throw unsupportedTopicAdministration("delete");
+    }
+
     /** Applies incremental Kafka topic configuration changes. */
     default UpdateTopicConfigsOutcome updateTopicConfigs(ConnectionProfile profile,
             UpdateTopicConfigsCommand command) {
@@ -156,8 +162,8 @@ public interface MessagingOperations {
 
     private static MqOperationException unsupportedTopicAdministration(String action) {
         return new MqOperationException("OPERATION_NOT_SUPPORTED", HttpStatus.NOT_IMPLEMENTED,
-                "Cannot " + action + " a topic on this provider. Topic configuration and topology "
-                        + "administration are Kafka operations.");
+                "Cannot " + action + " a topic on this provider. Topic administration is a "
+                        + "Kafka operation.");
     }
 
     default long purge(ConnectionProfile profile, String queueName) {

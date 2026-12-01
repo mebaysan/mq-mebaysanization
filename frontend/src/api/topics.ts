@@ -5,6 +5,7 @@ import { queryKeys } from './keys'
 import type {
   CopyTopicRequest,
   CopyTopicResult,
+  DeleteTopicResult,
   IncreaseTopicPartitionsRequest,
   IncreaseTopicPartitionsResult,
   ReassignTopicPartitionsResult,
@@ -44,6 +45,30 @@ export function useCopyTopic(connectionId: number) {
       api.post<CopyTopicResult>(`/api/connections/${connectionId}/topics/copy`, body),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: queryKeys.destinationsRoot(connectionId) }),
+  })
+}
+
+/** Requests Kafka topic deletion and clears only state that can become stale with the active topic. */
+export function useDeleteTopic(connectionId: number, topicName: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api.delete<DeleteTopicResult>(
+        `/api/connections/${connectionId}/topics?${topicQuery(topicName)}`,
+      ),
+    onSuccess: async () => {
+      const queueKey = queryKeys.queue(connectionId, topicName)
+      const propertiesKey = queryKeys.topicProperties(connectionId, topicName)
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: queueKey }),
+        queryClient.cancelQueries({ queryKey: propertiesKey }),
+      ])
+      queryClient.removeQueries({ queryKey: queueKey })
+      queryClient.removeQueries({ queryKey: propertiesKey })
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.destinationsRoot(connectionId),
+      })
+    },
   })
 }
 

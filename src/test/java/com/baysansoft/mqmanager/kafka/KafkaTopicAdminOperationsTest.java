@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -15,6 +16,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 
 import org.apache.kafka.clients.admin.Admin;
 import org.apache.kafka.clients.admin.AlterConfigOp;
@@ -28,6 +30,8 @@ import org.apache.kafka.clients.admin.CreatePartitionsOptions;
 import org.apache.kafka.clients.admin.CreatePartitionsResult;
 import org.apache.kafka.clients.admin.CreateTopicsOptions;
 import org.apache.kafka.clients.admin.CreateTopicsResult;
+import org.apache.kafka.clients.admin.DeleteTopicsOptions;
+import org.apache.kafka.clients.admin.DeleteTopicsResult;
 import org.apache.kafka.clients.admin.DescribeClusterOptions;
 import org.apache.kafka.clients.admin.DescribeClusterResult;
 import org.apache.kafka.clients.admin.DescribeConfigsOptions;
@@ -46,16 +50,19 @@ import org.apache.kafka.common.Node;
 import org.apache.kafka.common.TopicPartition;
 import org.apache.kafka.common.TopicPartitionInfo;
 import org.apache.kafka.common.config.ConfigResource;
+import org.apache.kafka.common.errors.TopicDeletionDisabledException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 
+import com.baysansoft.mqmanager.config.MqManagerProperties;
 import com.baysansoft.mqmanager.domain.ConnectionProfile;
 import com.baysansoft.mqmanager.domain.Provider;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
 import com.baysansoft.mqmanager.messaging.model.ReassignTopicPartitionsCommand;
 import com.baysansoft.mqmanager.messaging.model.TopicConfigChange;
@@ -76,12 +83,14 @@ class KafkaTopicAdminOperationsTest {
     private Admin admin;
     private KafkaMessagingOperations messaging;
     private ConnectionProfile profile;
+    private MqManagerProperties properties;
 
     @BeforeEach
     void setUp() {
         admin = mock(Admin.class);
+        properties = new MqManagerProperties();
         messaging = KafkaTestFixture.operations(KafkaTestFixture.producer(),
-                KafkaTestFixture.consumer(), admin);
+                KafkaTestFixture.consumer(), admin, properties);
         profile = KafkaTestFixture.profile();
     }
 
@@ -92,6 +101,48 @@ class KafkaTopicAdminOperationsTest {
         assertThat(Provider.ACTIVE_MQ.supportsTopicAdministration()).isFalse();
         assertThat(Provider.ARTEMIS.supportsTopicAdministration()).isFalse();
         assertThat(Provider.IBM_MQ.supportsTopicAdministration()).isFalse();
+    }
+
+    @Test
+    @DisplayName("deletion sends exactly one named topic with the configured request timeout")
+    void deletesTheNamedTopicAndReportsAcceptance() {
+        DeleteTopicsResult result = mock(DeleteTopicsResult.class);
+        when(result.all()).thenReturn(KafkaFuture.completedFuture(null));
+        when(admin.deleteTopics(anyCollection(), any(DeleteTopicsOptions.class))).thenReturn(result);
+
+        DeleteTopicOutcome outcome = messaging.deleteTopic(profile, "orders.eu.v2");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Collection<String>> topics = ArgumentCaptor.forClass(Collection.class);
+        ArgumentCaptor<DeleteTopicsOptions> options = ArgumentCaptor.forClass(
+                DeleteTopicsOptions.class);
+        verify(admin).deleteTopics(topics.capture(), options.capture());
+        assertThat(topics.getValue()).containsExactly("orders.eu.v2");
+        assertThat(options.getValue().timeoutMs()).isEqualTo(
+                Math.toIntExact(properties.getKafka().getApiTimeout().toMillis()));
+        assertThat(outcome.topic()).isEqualTo("orders.eu.v2");
+        assertThat(outcome.note()).contains("accepted", "briefly");
+        verify(admin).close(any(Duration.class));
+    }
+
+    @Test
+    @DisplayName("a broker policy refusal is translated and the admin client still closes")
+    void disabledDeletionIsTranslatedAndClosesTheClient() throws Exception {
+        DeleteTopicsResult result = mock(DeleteTopicsResult.class);
+        @SuppressWarnings("unchecked")
+        KafkaFuture<Void> future = mock(KafkaFuture.class);
+        when(future.get(anyLong(), any())).thenThrow(
+                new ExecutionException(new TopicDeletionDisabledException(
+                        "Topic deletion is disabled")));
+        when(result.all()).thenReturn(future);
+        when(admin.deleteTopics(anyCollection(), any(DeleteTopicsOptions.class))).thenReturn(result);
+
+        assertThatThrownBy(() -> messaging.deleteTopic(profile, "orders"))
+                .isInstanceOfSatisfying(MqOperationException.class, error -> {
+                    assertThat(error.getCode()).isEqualTo("TOPIC_DELETION_DISABLED");
+                    assertThat(error.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                });
+        verify(admin).close(any(Duration.class));
     }
 
     @Test

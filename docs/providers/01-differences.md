@@ -9,6 +9,7 @@
 > - **Browse** is a snapshot and not always complete → depth shown as **`N+`** when it is a floor.
 > - **Delete one**: IBM MQ and Artemis at any depth; Classic usually; **Kafka never** (501).
 > - **Create**: Classic/Artemis create on first use; IBM MQ never; Kafka depends on the broker setting.
+> - **Delete topic**: Kafka only, through the admin API; the operation is accepted asynchronously.
 > - **Purge**: capped at 50,000 messages / 30 s on JMS, and the result always says why it stopped.
 
 ## The matrix
@@ -23,6 +24,7 @@
 | **Depth** | Browse-and-count, `N+` over 10,000 | same | same | **Exact**, but means "retained" |
 | **Delete one** | Usually | Any depth | Any depth | **Impossible** (501) |
 | **Create on first use** | Yes | Yes (then deletes when idle and empty) | **No** (MQRC 2085) | Depends on `auto.create.topics.enable` |
+| **Delete destination definition** | — | — | — | `Admin.deleteTopics` (**202 accepted**) |
 | **Purge** | Consume loop | Consume loop | Consume loop | `deleteRecords()` |
 
 ## Discovering destinations

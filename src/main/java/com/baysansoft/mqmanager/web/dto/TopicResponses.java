@@ -3,6 +3,7 @@ package com.baysansoft.mqmanager.web.dto;
 import java.util.List;
 
 import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.TopicBroker;
 import com.baysansoft.mqmanager.messaging.model.TopicConfigProperty;
@@ -70,6 +71,16 @@ public final class TopicResponses {
                             + outcome.partitions() + " partition(s), replication factor "
                             + outcome.replicationFactor() + " and "
                             + outcome.copiedConfigNames().size() + " explicit config override(s).",
+                    outcome.note());
+        }
+    }
+
+    public record DeleteTopicResponse(String topic, String message, String note) {
+
+        public static DeleteTopicResponse from(DeleteTopicOutcome outcome) {
+            return new DeleteTopicResponse(
+                    outcome.topic(),
+                    "Kafka accepted the deletion request for topic " + outcome.topic() + ".",
                     outcome.note());
         }
     }

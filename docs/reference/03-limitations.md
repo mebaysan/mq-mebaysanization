@@ -27,10 +27,9 @@
 - Reading from a given offset or from the tail rather than the beginning (a `since` timestamp is supported
   for search)
 - Schema Registry, Avro or Protobuf decoding
-- Deleting topics
 
-(Topic **creation, inspection, config editing, copying, partition increases and replica reassignment** *are*
-supported — see [Administering topics](../providers/02-kafka.md#administering-topics).)
+Topic **creation, inspection, config editing, copying, partition increases, replica reassignment and
+deletion** *are* supported — see [Administering topics](../providers/02-kafka.md#administering-topics).
 
 ## Assumptions
 

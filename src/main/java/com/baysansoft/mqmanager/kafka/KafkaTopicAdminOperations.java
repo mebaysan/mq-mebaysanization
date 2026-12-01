@@ -23,6 +23,7 @@ import org.apache.kafka.clients.admin.Config;
 import org.apache.kafka.clients.admin.ConfigEntry;
 import org.apache.kafka.clients.admin.CreatePartitionsOptions;
 import org.apache.kafka.clients.admin.CreateTopicsOptions;
+import org.apache.kafka.clients.admin.DeleteTopicsOptions;
 import org.apache.kafka.clients.admin.DescribeClusterOptions;
 import org.apache.kafka.clients.admin.DescribeConfigsOptions;
 import org.apache.kafka.clients.admin.DescribeTopicsOptions;
@@ -49,6 +50,7 @@ import com.baysansoft.mqmanager.domain.ConnectionProfile;
 import com.baysansoft.mqmanager.jms.BrokerPasswordResolver;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.ReassignTopicPartitionsCommand;
@@ -97,6 +99,10 @@ public class KafkaTopicAdminOperations {
 
     public CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
         return withAdmin(profile, "copy the topic", admin -> copyTopic(admin, command));
+    }
+
+    public DeleteTopicOutcome deleteTopic(ConnectionProfile profile, String topic) {
+        return withAdmin(profile, "delete the topic", admin -> deleteTopic(admin, topic));
     }
 
     public UpdateTopicConfigsOutcome updateTopicConfigs(ConnectionProfile profile,
@@ -232,6 +238,17 @@ public class KafkaTopicAdminOperations {
                 copiedConfigs.keySet().stream().toList(),
                 "Copied the logical properties observed on the source topic. The cluster selected "
                         + "replica placement for the new topic; broker IDs are not copied.");
+    }
+
+    private DeleteTopicOutcome deleteTopic(Admin admin, String topic) throws Exception {
+        Deadline deadline = Deadline.from(apiTimeout());
+        DeleteTopicsOptions options = new DeleteTopicsOptions();
+        options.timeoutMs(apiTimeoutMs());
+        deadline.await(admin.deleteTopics(List.of(topic), options).all());
+        log.info("Kafka accepted the deletion request for topic '{}'", topic);
+        return new DeleteTopicOutcome(topic,
+                "Kafka accepted the request. Topic metadata can remain visible briefly, and segment "
+                        + "files can remain on disk while brokers finish deletion.");
     }
 
     private UpdateTopicConfigsOutcome updateTopicConfigs(Admin admin,

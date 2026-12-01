@@ -12,9 +12,9 @@
 
 ## No authentication
 
-There is no login. **Anyone who can reach the port can read, send, delete and purge messages on every
-broker you have configured, using the credentials you stored** — and read this application's own recent
-log lines on the [Logs page](06-logs-page.md).
+There is no login. **Anyone who can reach the port can read, send, delete and purge messages, and delete
+Kafka topics, on every broker you have configured, using the credentials you stored** — and read this
+application's own recent log lines on the [Logs page](06-logs-page.md).
 
 - Run it on localhost, or put it behind an authenticating reverse proxy.
 - **Do not expose it to a network you do not control.** By default it binds to all interfaces; set

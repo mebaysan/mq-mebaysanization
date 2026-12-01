@@ -16,6 +16,7 @@ import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DepthOutcome;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
 import com.baysansoft.mqmanager.messaging.model.DestinationQuery;
@@ -134,6 +135,11 @@ public class MessagingOperationsRouter implements MessagingOperations {
     @Override
     public CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
         return forProfile(profile).copyTopic(profile, command);
+    }
+
+    @Override
+    public DeleteTopicOutcome deleteTopic(ConnectionProfile profile, String topic) {
+        return forProfile(profile).deleteTopic(profile, topic);
     }
 
     @Override

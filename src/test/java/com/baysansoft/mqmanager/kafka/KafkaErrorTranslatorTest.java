@@ -16,6 +16,7 @@ import org.apache.kafka.common.errors.PolicyViolationException;
 import org.apache.kafka.common.errors.ReassignmentInProgressException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.TopicDeletionDisabledException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
@@ -116,6 +117,19 @@ class KafkaErrorTranslatorTest {
                 "INVALID_REPLICA_ASSIGNMENT", HttpStatus.BAD_REQUEST);
         assertCode(new ReassignmentInProgressException("already moving"),
                 "REASSIGNMENT_IN_PROGRESS", HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("a cluster that disabled topic deletion gets a named 409 fix")
+    void topicDeletionDisabledIsAConflict() {
+        MqOperationException translated = translator.translate(
+                new ExecutionException(new TopicDeletionDisabledException(
+                        "Topic deletion is disabled")),
+                profile, "delete the topic");
+
+        assertThat(translated.getCode()).isEqualTo("TOPIC_DELETION_DISABLED");
+        assertThat(translated.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(translated.getMessage()).contains("delete.topic.enable=false");
     }
 
     @Test

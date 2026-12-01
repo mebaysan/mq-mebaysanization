@@ -4,6 +4,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -28,6 +29,7 @@ import com.baysansoft.mqmanager.domain.Provider;
 import com.baysansoft.mqmanager.messaging.MessagingOperations;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
+import com.baysansoft.mqmanager.messaging.model.DeleteTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
 import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.TopicConfigProperty;
@@ -102,6 +104,46 @@ class TopicControllerTest {
         org.assertj.core.api.Assertions.assertThat(command.getValue())
                 .extracting(CopyTopicCommand::sourceTopic, CopyTopicCommand::name)
                 .containsExactly("orders", "orders-copy");
+    }
+
+    @Test
+    @DisplayName("topic deletion is 202 and trims a dotted topic name")
+    void deletesTopicAfterAcceptance() throws Exception {
+        when(messaging.deleteTopic(any(), any())).thenReturn(
+                new DeleteTopicOutcome("orders.eu.v2", "an asynchronous note"));
+
+        mockMvc.perform(delete("/api/connections/1/topics")
+                        .param("topicName", " orders.eu.v2 "))
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.topic").value("orders.eu.v2"))
+                .andExpect(jsonPath("$.message").value(
+                        "Kafka accepted the deletion request for topic orders.eu.v2."))
+                .andExpect(jsonPath("$.note").value("an asynchronous note"));
+
+        verify(messaging).deleteTopic(any(),
+                org.mockito.ArgumentMatchers.eq("orders.eu.v2"));
+    }
+
+    @Test
+    @DisplayName("a blank deletion name fails before the broker messaging layer is called")
+    void blankDeleteNameIsRejected() throws Exception {
+        mockMvc.perform(delete("/api/connections/1/topics").param("topicName", "  "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+
+        verifyNoInteractions(messaging);
+    }
+
+    @Test
+    @DisplayName("topic deletion on a non-Kafka provider surfaces the 501 refusal unchanged")
+    void providerDeleteRefusalIsNotImplemented() throws Exception {
+        when(messaging.deleteTopic(any(), any())).thenThrow(new MqOperationException(
+                "OPERATION_NOT_SUPPORTED", HttpStatus.NOT_IMPLEMENTED,
+                "Topic administration is Kafka-only."));
+
+        mockMvc.perform(delete("/api/connections/1/topics").param("topicName", "orders"))
+                .andExpect(status().isNotImplemented())
+                .andExpect(jsonPath("$.code").value("OPERATION_NOT_SUPPORTED"));
     }
 
     @Test

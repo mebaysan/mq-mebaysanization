@@ -8,7 +8,7 @@
 > - Browse **never commits** an offset and the consumer has **no `group.id`**.
 > - "Depth" is labelled **Retained**: an exact count of records inside retention, **not** a backlog.
 > - **Delete one is impossible** (501). Purge truncates partitions with `deleteRecords()`.
-> - Admin: properties, config edit, copy topic, add partitions, reassign replicas.
+> - Admin: properties, config edit, copy topic, add partitions, reassign replicas, delete topic.
 
 ## How the model differs
 
@@ -20,6 +20,7 @@
 | Depth | Browse-and-count, capped at 10,000, sometimes `N+` | `Σ(end offset − start offset)` across partitions. **Exact**, never `N+` — but it counts records **retained**, not unconsumed. Records a consumer group has already read still count until retention removes them. Labelled "Retained", not "Depth" |
 | Purge | Consumes in a loop | `deleteRecords()` truncates each partition to its end offset. Needs the **`Delete`** ACL. Records produced after the truncation point survive; disk space returns asynchronously |
 | Delete one | A selector on `JMSMessageID` | **Impossible** — 501 `OPERATION_NOT_SUPPORTED`. The button is not rendered |
+| Delete destination definition | Queue-manager administration outside this app | `Admin.deleteTopics()` requests removal of the topic definition and retained records. The API returns **202** when Kafka accepts the request; disappearance and file cleanup can lag |
 | Send | `TextMessage` **or** `BytesMessage` plus string properties (IBM MQ: also an MQRFH2 choice) | `ProducerRecord` with an optional **key** (chooses the partition) and headers. Properties become record headers, UTF-8 encoded, and come back as properties. Returns `topic-partition-offset` |
 | Body | Text, bytes and map messages | Bytes, decoded as UTF-8. A **null value is a tombstone**, labelled as one rather than shown as an empty body — on a compacted topic it marks the key for deletion |
 
@@ -74,6 +75,16 @@ Creates a new topic from the source's **partition count**, **uniform replication
 - A source with inconsistent replication factors, or a sensitive override Kafka will not reveal, is
   **refused before any target is created**, rather than producing an apparently exact but incomplete copy.
 
+### Delete topic
+
+`Delete topic` is an irreversible administrative action, distinct from **Purge**. It submits exactly the
+named topic to Kafka's `deleteTopics` API and requires the broker setting `delete.topic.enable=true`.
+
+On broker acceptance the HTTP endpoint returns **202 Accepted**. "Accepted" is deliberate: Kafka can
+continue exposing topic metadata briefly and retain local segment files on disk while brokers complete the
+asynchronous cleanup. The UI clears the active topic and refreshes destination listings, but does not
+delete remembered destinations or saved send requests from this application.
+
 ### Required ACLs
 
 | Operation | ACL |
@@ -82,7 +93,7 @@ Creates a new topic from the source's **partition count**, **uniform replication
 | Create / copy | `Create` |
 | Change config | `AlterConfigs` |
 | Add partitions, reassign replicas | `Alter` |
-| Purge | `Delete` |
+| Purge, delete topic | `Delete` |
 
 A user can still browse records with fewer permissions, and a denied admin operation is an ordinary **403
 `BROKER_NOT_AUTHORIZED`**.
@@ -111,7 +122,7 @@ If a codec cannot load on your platform the result is `COMPRESSION_CODEC_UNAVAIL
 
 `SASL_SSL`, SCRAM, OAUTHBEARER, mTLS · consumer-group inspection, lag or offset reset · choosing a partition
 explicitly when sending · reading from a given offset or the tail · Schema Registry, Avro or Protobuf
-decoding · deleting topics. See [Limitations](../reference/03-limitations.md).
+decoding. See [Limitations](../reference/03-limitations.md).
 
 ---
 

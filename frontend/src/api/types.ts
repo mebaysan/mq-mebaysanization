@@ -260,6 +260,13 @@ export interface CopyTopicResult {
   note: string | null
 }
 
+export interface DeleteTopicResult {
+  topic: string
+  message: string
+  /** Kafka can expose metadata or retain segment files briefly after accepting the request. */
+  note: string | null
+}
+
 export type TopicConfigChangeOperation = 'SET' | 'DELETE'
 
 export interface TopicConfigChange {

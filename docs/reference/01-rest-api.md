@@ -44,6 +44,7 @@
 | `GET` | `/api/connections/{id}/destinations?kind=&prefix=&limit=` | List what the broker has |
 | `POST` | `/api/connections/{id}/destinations` | Create a topic *(Kafka only)* |
 | **Kafka topics** | | |
+| `DELETE` | `/api/connections/{id}/topics?topicName=` | Delete a topic *(Kafka only; 202 accepted)* |
 | `GET` | `/api/connections/{id}/topics/properties?topicName=` | Admin snapshot |
 | `POST` | `/api/connections/{id}/topics/copy` | Copy a topic |
 | `PUT` | `/api/connections/{id}/topics/configs?topicName=` | Change config |
@@ -164,11 +165,15 @@ echoing what the broker accepted. JMS providers answer **501 `OPERATION_NOT_SUPP
 
 | Endpoint | Body |
 |---|---|
+| `DELETE /topics?topicName=` | — (**202** with `{"topic","message","note"}`) |
 | `GET /topics/properties?topicName=` | — (partitions, replicas, ISR, effective config, active reassignments) |
 | `POST /topics/copy` | `{"sourceTopic","name"}` — only explicit source overrides are copied |
 | `PUT /topics/configs?topicName=` | `{"changes":[{"name":"retention.ms","value":"604800000","operation":"SET"},{"name":"cleanup.policy","operation":"DELETE"}]}` — `DELETE` resets to inherited |
 | `POST /topics/partitions?topicName=` | `{"totalPartitionCount": N}` — must increase |
 | `PUT /topics/reassignments?topicName=` | `{"assignments":[{"partition":0,"replicaBrokerIds":[1,2,3]}]}` — complete ordered lists |
+
+Deletion returns **202** when Kafka accepts the request. It intentionally does not claim the topic is
+already absent or its segment files reclaimed; that work is asynchronous.
 
 A reassignment returns **202** while `IN_PROGRESS` and **200** only when immediate verification reports
 `COMPLETED`. See [Administering topics](../providers/02-kafka.md#administering-topics).

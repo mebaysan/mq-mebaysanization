@@ -2,6 +2,7 @@ package com.baysansoft.mqmanager.web;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -20,6 +21,7 @@ import com.baysansoft.mqmanager.web.dto.TopicRequests.IncreaseTopicPartitionsReq
 import com.baysansoft.mqmanager.web.dto.TopicRequests.ReassignTopicPartitionsRequest;
 import com.baysansoft.mqmanager.web.dto.TopicRequests.UpdateTopicConfigsRequest;
 import com.baysansoft.mqmanager.web.dto.TopicResponses.CopyTopicResponse;
+import com.baysansoft.mqmanager.web.dto.TopicResponses.DeleteTopicResponse;
 import com.baysansoft.mqmanager.web.dto.TopicResponses.IncreaseTopicPartitionsResponse;
 import com.baysansoft.mqmanager.web.dto.TopicResponses.ReassignTopicPartitionsResponse;
 import com.baysansoft.mqmanager.web.dto.TopicResponses.TopicPropertiesResponse;
@@ -58,6 +60,14 @@ public class TopicController {
         return ResponseEntity.status(HttpStatus.CREATED).body(
                 CopyTopicResponse.from(messaging.copyTopic(profiles.require(id),
                         request.toCommand())));
+    }
+
+    @DeleteMapping
+    public ResponseEntity<DeleteTopicResponse> delete(@PathVariable Long id,
+            @RequestParam String topicName) {
+        String topic = requireTopicName(topicName);
+        return ResponseEntity.status(HttpStatus.ACCEPTED).body(
+                DeleteTopicResponse.from(messaging.deleteTopic(profiles.require(id), topic)));
     }
 
     @PutMapping("/configs")

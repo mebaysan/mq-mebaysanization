@@ -34,11 +34,12 @@ mvn -Pskip-frontend test -Dtest=KafkaBrowseTest
 ### What the Kafka tests pin down
 
 Send, browse, browse-one, depth, purge, delete-one, creation, inspection, copy, config alteration, partition
-increases, replica reassignment and error translation — including that:
+increases, replica reassignment, topic deletion and error translation — including that:
 
 - a browse **never calls commit**;
 - purge reports the **real low-watermark delta**, not the offset it asked for;
-- an accepted replica move is reported as **in progress**, not completed without verification.
+- an accepted replica move is reported as **in progress**, not completed without verification;
+- an accepted topic deletion is reported as **202 acceptance**, not completed cleanup.
 
 `KafkaClientConfigTest` reads every setting back off the built configuration, the same technique as the IBM MQ
 test and for the same reason: Kafka **silently ignores a config key it does not recognise**, so a typo'd

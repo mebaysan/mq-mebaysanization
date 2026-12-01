@@ -17,6 +17,7 @@ import org.apache.kafka.common.errors.PolicyViolationException;
 import org.apache.kafka.common.errors.ReassignmentInProgressException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
+import org.apache.kafka.common.errors.TopicDeletionDisabledException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
 import org.apache.kafka.common.errors.UnsupportedVersionException;
 import org.springframework.http.HttpStatus;
@@ -94,6 +95,12 @@ public class KafkaErrorTranslator {
                     "This user is not authorized for that operation on " + target
                             + ". Kafka needs an explicit ACL for it — a purge, for example, requires "
                             + "Delete on the topic.");
+        }
+        if (cause instanceof TopicDeletionDisabledException) {
+            return error(cause, "TOPIC_DELETION_DISABLED", HttpStatus.CONFLICT,
+                    "Topic deletion is disabled on this Kafka cluster "
+                            + "(delete.topic.enable=false). A broker administrator must enable it "
+                            + "before this tool can delete a topic.");
         }
         if (cause instanceof PolicyViolationException) {
             if ("purge the topic".equals(action)) {

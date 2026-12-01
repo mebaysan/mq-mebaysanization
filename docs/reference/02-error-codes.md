@@ -60,7 +60,7 @@ in this chapter.
 
 | Status | When |
 |---|---|
-| **501** | Deleting one Kafka record, or creating a topic on a JMS provider. It can never work, so it is refused rather than attempted |
+| **501** | Deleting one Kafka record, or creating/deleting a topic on a JMS provider. It can never work through that provider, so it is refused rather than attempted |
 | **409** | Purging a **compacted** Kafka topic. The broker refuses `deleteRecords` |
 | **400** | Sending a Kafka record with a `messageType` (values are bytes already) or a `targetClient` (no MQRFH2 on Kafka) — refused rather than quietly ignored |
 
@@ -73,6 +73,7 @@ in this chapter.
 | `TOPIC_CONFIG_CHANGES_REQUIRED` / `TOPIC_CONFIG_NAME_REQUIRED` / `TOPIC_CONFIG_DUPLICATE` | 400 | The change list was empty, unnamed, or named a key twice |
 | `INVALID_PARTITION_COUNT` | 400 | The total did not increase; partition counts cannot be reduced |
 | `INVALID_REPLICA_ASSIGNMENT` | 400 | A partition or broker ID is invalid, duplicated or unchanged |
+| `TOPIC_DELETION_DISABLED` | 409 | The Kafka cluster has `delete.topic.enable=false` |
 | `REPLICA_ASSIGNMENTS_REQUIRED` | 400 | The reassignment request carried no assignments |
 | `REASSIGNMENT_IN_PROGRESS` | 409 | Another replica move is active for at least one requested partition |
 | `INVALID_REPLICATION_FACTOR` | 400 | More replicas than the cluster can place |

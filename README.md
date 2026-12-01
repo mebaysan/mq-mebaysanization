@@ -3,16 +3,18 @@
 **One web UI and one REST API for operating message queues on ActiveMQ Classic, ActiveMQ Artemis, IBM MQ and
 Apache Kafka.**
 
-Save a connection, list what is on the broker, send, browse, inspect, delete one message, purge, read the
-depth — the same screens and the same API whichever broker is behind them. It ships as **one executable JAR**
-with the React UI inside, so the only thing a machine needs is a **Java 21 JRE**.
+Save a connection, list what is on the broker, send, browse, inspect, delete one message, purge, administer
+and delete Kafka topics, and read the depth — the same screens and the same API wherever an operation is
+supported. It ships as **one executable JAR** with the React UI inside, so the only thing a machine needs is
+a **Java 21 JRE**.
 
 ![Queue explorer: depth, browsed messages and the send panel](docs/screenshots/queue-explorer.png)
 
 > ### ⚠️ No authentication
-> There is **no login**. Anyone who can reach the port can read, send, delete and purge messages on every
-> broker you configured, using the credentials you stored. Run it on **localhost** or behind an
-> **authenticating reverse proxy**. Never expose it to a network you do not control.
+> There is **no login**. Anyone who can reach the port can read, send, delete and purge messages, and
+> delete Kafka topics, on every broker you configured, using the credentials you stored. Run it on
+> **localhost** or behind an **authenticating reverse proxy**. Never expose it to a network you do not
+> control.
 > → [Security model](docs/guide/05-security.md)
 
 ## Quick start
@@ -41,7 +43,8 @@ Full walk-through: [Getting started](docs/guide/01-getting-started.md).
 | Delete one message | ✅ usually | ✅ | ✅ | ❌ impossible |
 | Purge | ✅ capped | ✅ capped | ✅ capped | ✅ `deleteRecords` |
 | Create destination | on first use | on first use | ❌ | ✅ **New topic** |
-| Topic administration | — | — | — | ✅ |
+| Delete destination definition | — | — | — | ✅ **Delete topic** |
+| Topic administration | — | — | — | ✅ (config, topology, copy, delete) |
 
 ¹ Needs advisories on; an empty result is reported as *could not list*, never as *empty*.
 

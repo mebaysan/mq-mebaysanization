@@ -155,6 +155,11 @@ Kafka is the only provider with an administrative topic API in the UI:
 - **Properties** shows partitions, leaders, replicas, in-sync replicas, effective config and any active
   reassignment; config values can be edited, and **Reset to default** removes the override.
 - **Copy topic** creates a new topic from a source.
+- **Delete topic** requests irreversible deletion of the active topic and all retained records. The
+  destructive confirmation is separate from **Purge**. The API returns `202 Accepted` because Kafka can
+  continue to expose metadata briefly and retain segment files on disk while deletion finishes. After
+  the request is accepted, the active topic clears from the page but remembered destinations and send
+  history remain intact.
 
 Details and required ACLs: [Administering Kafka topics](../providers/02-kafka.md#administering-topics).
 

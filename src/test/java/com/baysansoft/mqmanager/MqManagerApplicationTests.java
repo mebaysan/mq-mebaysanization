@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 
@@ -104,5 +105,24 @@ class MqManagerApplicationTests {
         assertThatThrownBy(() -> router.deleteMessageDetailed(kafka, "orders", "orders-0-1"))
                 .isInstanceOfSatisfying(MqOperationException.class,
                         e -> assertThat(e.getCode()).isEqualTo("OPERATION_NOT_SUPPORTED"));
+    }
+
+    @Test
+    @DisplayName("topic deletion is refused for every JMS provider before a broker is contacted")
+    void jmsProvidersRefuseTopicDeletion() {
+        for (Provider provider : Provider.values()) {
+            if (!provider.isJms()) {
+                continue;
+            }
+            ConnectionProfile profile = new ConnectionProfile();
+            profile.setProvider(provider);
+
+            assertThatThrownBy(() -> router.deleteTopic(profile, "orders"))
+                    .isInstanceOfSatisfying(MqOperationException.class, error -> {
+                        assertThat(error.getCode()).isEqualTo("OPERATION_NOT_SUPPORTED");
+                        assertThat(error.getStatus()).isEqualTo(HttpStatus.NOT_IMPLEMENTED);
+                        assertThat(error.getMessage()).contains("Kafka");
+                    });
+        }
     }
 }

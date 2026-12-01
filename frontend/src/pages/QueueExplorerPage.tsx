@@ -12,6 +12,7 @@ import { ApiError } from '../api/client'
 import { useConnection } from '../api/connections'
 import { useDeleteMessage, useDepth, useMessages, usePurgeQueue } from '../api/queue'
 import { useRecordOpen, useSavedDestinations } from '../api/savedDestinations'
+import { useDeleteTopic } from '../api/topics'
 import type { DestinationKind, QueueMessage } from '../api/types'
 import { ConfirmDialog } from '../components/ConfirmDialog'
 import { CopyButton } from '../components/CopyButton'
@@ -99,9 +100,11 @@ export default function QueueExplorerPage() {
   })
   const purge = usePurgeQueue(connectionId, activeQueue)
   const deleteMessage = useDeleteMessage(connectionId, activeQueue)
+  const deleteTopic = useDeleteTopic(connectionId, activeQueue)
 
   const [pendingDelete, setPendingDelete] = useState<QueueMessage | null>(null)
   const [confirmPurge, setConfirmPurge] = useState(false)
+  const [confirmDeleteTopic, setConfirmDeleteTopic] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
   const [propertiesOpen, setPropertiesOpen] = useState(false)
@@ -268,6 +271,23 @@ export default function QueueExplorerPage() {
     })
   }
 
+  const runDeleteTopic = () => {
+    deleteTopic.mutate(undefined, {
+      onSuccess: (result) => {
+        recorded.current = null
+        const message = result.note ? `${result.message} ${result.note}` : result.message
+        toast.info(message)
+        setPropertiesOpen(false)
+        setConfirmDeleteTopic(false)
+        setSearchParams({})
+      },
+      onError: (err) => {
+        toast.error(err instanceof ApiError ? err.message : String(err))
+        setConfirmDeleteTopic(false)
+      },
+    })
+  }
+
   if (connection.isPending) {
     return <Skeleton rows={4} />
   }
@@ -413,7 +433,7 @@ export default function QueueExplorerPage() {
                       </p>
                     )}
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
                     {caveats.canManageTopicProperties && (
                       <>
                         <button
@@ -457,6 +477,15 @@ export default function QueueExplorerPage() {
                     >
                       Purge {caveats.noun}
                     </button>
+                    {caveats.canManageTopicProperties && (
+                      <button
+                        type="button"
+                        className={dangerButtonClass}
+                        onClick={() => setConfirmDeleteTopic(true)}
+                      >
+                        Delete topic
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -635,6 +664,23 @@ export default function QueueExplorerPage() {
           setPropertiesOpen(false)
           setCopySourceTopic(sourceTopic)
         }}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteTopic}
+        title="Delete this Kafka topic?"
+        body={
+          <>
+            <strong className="break-all font-mono">{activeQueue}</strong> and its retained records
+            can be removed permanently. Kafka accepts this as an asynchronous administrative
+            request; topic metadata may remain visible briefly, and segment files may remain on disk
+            while deletion finishes. This is not the same operation as purging records.
+          </>
+        }
+        confirmLabel="Delete topic"
+        busy={deleteTopic.isPending}
+        onConfirm={runDeleteTopic}
+        onCancel={() => setConfirmDeleteTopic(false)}
       />
 
       <ConfirmDialog

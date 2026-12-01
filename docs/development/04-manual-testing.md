@@ -132,6 +132,10 @@ auto-creates).
 18. On a multi-broker cluster, submit an explicit replica assignment for one partition. The response is
     `IN_PROGRESS` while Kafka is copying, and the Properties view stops polling only after
     `listPartitionReassignments` reports no target.
+19. With `delete.topic.enable=false`, **Delete topic** → **409 `TOPIC_DELETION_DISABLED`**. With it
+    enabled, confirming the dialog returns **202** with acceptance wording, clears the active topic, and
+    eventually removes it from `kafka-topics.sh --list`. Remembered destinations and saved send history
+    remain in the application.
 
 ## Apache brokers with authentication on
 
