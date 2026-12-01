@@ -5,7 +5,8 @@
 
 > **At a glance**
 > - Output: `MQ-mebaysanization-<version>-win.zip` → extract, run **`BASLAT.bat`** (preferred) or the `.exe`.
-> - Data lives in `%LOCALAPPDATA%\MQmebaysanization\data` — always writable, even on a locked-down VDI.
+> - `BASLAT.bat` reuses an adjacent `data\` folder when one already exists; otherwise it uses
+>   `%LOCALAPPDATA%\MQmebaysanization\data`.
 > - On **Windows** use `generate-windows-exe.ps1` (jpackage). On **macOS** use `generate-windows-exe-mac.sh`
 >   (no jpackage needed).
 > - ⚠️ The package contains the **IBM MQ client**: internal use only, **never redistribute**.
@@ -29,9 +30,12 @@ MQ mebaysanization/
   BASLAT.bat, Baslat-yedek.bat, OKU.txt
 ```
 
-> **Why `%LOCALAPPDATA%`.** An earlier build wrote to `C:\ProgramData`, whose permission wall made the
-> `.exe` exit on launch with nothing on screen. The per-user data folder is always writable. The launcher
-> sets `MQMANAGER_DATA_DIR` unless you have already set it, and turns on `mqmanager.open-browser`.
+> **Existing portable data takes precedence.** The batch launcher preserves a `data\` directory beside
+> the extracted app. That is important when a new `.zip` is unpacked next to an existing installation.
+> If no adjacent directory exists, it falls back to `%LOCALAPPDATA%`, avoiding the `C:\ProgramData`
+> permission problem an earlier build had. An explicitly configured `MQMANAGER_DATA_DIR` wins over both.
+> The standalone Go-generated `.exe` uses the `%LOCALAPPDATA%` fallback, so use `BASLAT.bat` when you
+> need to reopen an existing adjacent store. All launchers turn on `mqmanager.open-browser`.
 
 ## Building on Windows
 
@@ -62,8 +66,9 @@ Windows.
   `.exe` and bundled JRE, swaps in the new `app/`, binary-patches the embedded JAR filename, and verifies it.
 - If there is no template, it **generates one**: downloads the latest Eclipse Temurin 21 Windows x64 JRE
   from Adoptium (verifying its published SHA-256), extracts the Spring Boot JAR, and cross-compiles the
-  repository's Go launcher to a Windows x86-64 executable. The resulting zip can be reused as a template
-  for later equal-length versions.
+  repository's Go launcher to a Windows x86-64 executable. `scripts/app-icon.ico` is embedded into the
+  PE resource table and verified before the package is written. The resulting zip can be reused as a
+  template for later equal-length versions.
 
 | Flag | Effect |
 |---|---|
@@ -80,8 +85,9 @@ From-scratch generation needs Go, `curl`, `plutil` and `shasum`.
 > filename is the **same length** as the old one (`1.1.5` → `1.1.8` fine; `1.1.5` → `1.1.10` not), otherwise
 > the PE layout would shift. An explicitly supplied template with a length mismatch is **rejected** rather
 > than returning an `.exe` that still points at the old JAR. Omit `--template` to generate a fresh
-> launcher instead. `scripts/repackage-win.sh` implements the strict re-point and leaves the `.exe` alone
-> on a mismatch, in which case `Baslat-yedek.bat` remains the working launcher.
+> launcher instead. `scripts/repackage-win.sh` implements the strict re-point, re-embeds the app icon,
+> and updates the batch launcher's data-directory precedence. It leaves the `.exe` alone on a mismatch
+> in its legacy non-strict mode, in which case `Baslat-yedek.bat` remains the working launcher.
 
 ## ⚠️ IBM MQ client
 

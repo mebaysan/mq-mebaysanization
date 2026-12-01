@@ -16,12 +16,15 @@
 #     TEMPLATE_WIN_ZIP = ~/Desktop/MQ-mebaysanization-1.1.5-win.zip
 #     OUT_ZIP          = ~/Desktop/MQ-mebaysanization-<version>-win.zip
 #
-# REQUIRES: a local JDK 21 `java` (for `jarmode=tools extract`), `unzip`, `zip`, `perl`.
+# REQUIRES: a local JDK 21 `java` (for `jarmode=tools extract`), `unzip`, `zip`, `perl`. Strict
+# repackaging and the fresh .exe icon also require Go so go-winres can patch/verify the PE resource.
 set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MQ mebaysanization"
 REQUIRE_EXE_PATCH="${REQUIRE_EXE_PATCH:-0}"
+GO_WINRES_VERSION="v0.3.3"
+ICON_PATH="${WINDOWS_ICON:-$PROJECT_DIR/scripts/app-icon.ico}"
 
 FAT_JAR="${1:-}"
 TEMPLATE_ZIP="${2:-$HOME/Desktop/MQ-mebaysanization-1.1.5-win.zip}"
@@ -69,6 +72,20 @@ echo "==> Repointing launchers ($OLD_JAR -> $NEW_JAR) ..."
 # The .bat is text: a plain substitution.
 find "$APPIMG" -maxdepth 1 -iname "*.bat" -print0 | while IFS= read -r -d '' bat; do
   perl -0777 -pi -e "s/\Q$OLD_JAR\E/$NEW_JAR/g" "$bat"
+  perl -0777 -pi - "$bat" <<'PERL'
+my $old = q{set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"};
+my $new = <<'BATCH';
+if not defined MQMANAGER_DATA_DIR (
+  if exist "%~dp0data\" (
+    set "MQMANAGER_DATA_DIR=%~dp0data"
+  ) else (
+    set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"
+  )
+)
+BATCH
+chop $new;
+s/\Q$old\E/$new/g;
+PERL
 done
 # The launcher embeds the jar path as a fixed-length ASCII string (Launch4j and the Go launcher both do
 # this). An in-place byte replacement is safe ONLY when the two names are the same length; otherwise the
@@ -102,6 +119,46 @@ else
       exit 1
     fi
     echo "    .exe patched and verified (same-length name)."
+  fi
+
+  if [[ -f "$ICON_PATH" ]] && command -v go >/dev/null 2>&1; then
+    RESOURCE_DIR="$WORK/winres"
+    mkdir -p "$RESOURCE_DIR"
+    cp "$ICON_PATH" "$RESOURCE_DIR/app-icon.ico"
+    cat > "$RESOURCE_DIR/winres.json" <<'JSON'
+{
+  "RT_GROUP_ICON": {
+    "APP": {
+      "0000": "app-icon.ico"
+    }
+  }
+}
+JSON
+    go run "github.com/tc-hib/go-winres@$GO_WINRES_VERSION" patch \
+      --in "$RESOURCE_DIR/winres.json" \
+      --no-backup \
+      --authenticode remove \
+      "$EXE"
+    rm -rf "$RESOURCE_DIR/extracted"
+    go run "github.com/tc-hib/go-winres@$GO_WINRES_VERSION" extract \
+      --dir "$RESOURCE_DIR/extracted" "$EXE" >/dev/null
+    if ! find "$RESOURCE_DIR/extracted" -maxdepth 1 -type f -iname '*.ico' -print -quit |
+        grep -F '.' >/dev/null; then
+      echo "ERROR: icon patch completed, but the .exe still has no embedded icon." >&2
+      exit 1
+    fi
+    if ! LC_ALL=C grep -aFq "$NEW_JAR" "$EXE"; then
+      echo "ERROR: the .exe lost its new JAR target while resources were updated." >&2
+      exit 1
+    fi
+    echo "    .exe icon embedded and verified."
+  elif [[ "$REQUIRE_EXE_PATCH" == "1" ]]; then
+    [[ -f "$ICON_PATH" ]] ||
+      { echo "ERROR: Windows icon not found: $ICON_PATH" >&2; exit 1; }
+    echo "ERROR: Go is required to embed the Windows icon while repackaging on this host." >&2
+    exit 1
+  else
+    echo "    WARNING: .exe icon was not embedded (Go or $ICON_PATH unavailable)."
   fi
 fi
 

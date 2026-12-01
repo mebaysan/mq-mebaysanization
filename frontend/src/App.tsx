@@ -20,6 +20,18 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
       : 'text-fg-muted hover:bg-hover hover:text-fg'
   }`
 
+function VersionBanner({ label, available }: { label: string; available: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:border-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${available ? 'bg-emerald-500' : 'bg-fg-subtle'}`}
+        aria-hidden="true"
+      />
+      <span className="font-mono">{label}</span>
+    </span>
+  )
+}
+
 function Layout() {
   const health = useHealth()
   const versionLabel = health.data?.ok
@@ -76,6 +88,7 @@ function Layout() {
               <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden="true" />
               No authentication
             </span>
+            <VersionBanner label={versionLabel} available={Boolean(health.data?.ok)} />
           </div>
         </div>
       </header>
@@ -94,19 +107,7 @@ function Layout() {
       <footer className="border-t border-line/70 bg-surface/70">
         <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-3">
           <span className="text-xs text-fg-subtle">MQ mebaysanization</span>
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:border-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
-            aria-label="Application version"
-            aria-live="polite"
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                health.data?.ok ? 'bg-emerald-500' : 'bg-fg-subtle'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="font-mono">{versionLabel}</span>
-          </span>
+          <VersionBanner label={versionLabel} available={Boolean(health.data?.ok)} />
         </div>
       </footer>
     </div>

@@ -183,9 +183,11 @@ rejects a `-SNAPSHOT`, a non-`x.y.z` version, or a version whose tag already exi
 
 The deliverable for the VDI is a portable **`MQ-mebaysanization-<version>-win.zip`**: a Windows `.exe` +
 a bundled Windows JRE (`jre/`) + `app/` (the fat JAR extracted to a thin launcher jar + `lib/`) +
-`Baslat-yedek.bat` + `OKU.txt`. The launchers put H2 data under
-`%LOCALAPPDATA%\MQmebaysanization\data`, deliberately not `C:\ProgramData`, whose permission wall made an
-earlier jpackage build exit on launch with nothing on screen.
+`Baslat-yedek.bat` + `OKU.txt`. The batch launchers preserve an existing `data\` directory beside the app
+and otherwise use `%LOCALAPPDATA%\MQmebaysanization\data`, deliberately not `C:\ProgramData`, whose
+permission wall made an earlier jpackage build exit on launch with nothing on screen. A standalone
+Go-generated `.exe` still uses the `%LOCALAPPDATA%` fallback; use `BASLAT.bat` to reopen an adjacent
+existing store.
 
 **New versions are built on macOS without jpackage.** The preferred command is:
 
@@ -197,7 +199,8 @@ earlier jpackage build exit on launch with nothing on screen.
 it swaps `app/` and safely binary-patches an equal-length embedded JAR filename. When no template exists
 or none is compatible, `generate-windows-template-mac.sh` downloads a checksum-verified Eclipse
 Temurin 21 Windows x64 JRE and cross-compiles `scripts/windows-launcher/main.go` to a Windows x64 PE
-launcher. The generated zip can then become the template for later versions.
+launcher, embeds `scripts/app-icon.ico` with go-winres, and verifies the PE resource. The generated zip
+can then become the template for later versions.
 
 `repackage-win.sh` remains the lower-level template operation. Its default mode keeps the historical
 batch-file fallback on length mismatch; `generate-windows-exe-mac.sh` sets strict mode and either

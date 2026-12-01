@@ -47,18 +47,18 @@
 # RESULT
 #   dist\MQ-mebaysanization-<version>-win.zip   (app-image: ONE file - copy it to the VDI as-is)
 #     Unzip anywhere on the VDI, then double-click  MQ mebaysanization\BASLAT.bat
-#     (a launcher written into the image: it puts the data dir under %LOCALAPPDATA% so a locked-down VDI
-#     cannot deny it, and keeps the console open so a startup error is readable. The .exe beside it works
-#     too.) A console opens and the server starts on :48080.
+#     (a launcher written into the image: it reuses a data\ folder beside the app when one already
+#     exists, otherwise it uses %LOCALAPPDATA%, and it keeps the console open so a startup error is
+#     readable. The .exe beside it works too.) A console opens and the server starts on :48080.
 #   Then open http://localhost:48080 in a browser. (Override the port with -DMQMANAGER_PORT.)
 
 param(
   [string]$Jar = "",
   [ValidateSet("app-image", "msi", "exe")]
   [string]$Type = "app-image",
-  # NOTE: the data directory is no longer baked in here. BASLAT.bat (written into the image) points it at
-  # %LOCALAPPDATA%\MQmebaysanization\data, which is writable on a locked-down VDI; a bare .exe launch
-  # falls back to a `data` folder beside the .exe. See the --java-options block below.
+  # NOTE: the data directory is no longer baked in here. BASLAT.bat (written into the image) reuses a
+  # data\ folder beside the image when one already exists, otherwise it uses the per-user
+  # %LOCALAPPDATA%\MQmebaysanization\data location.
   # The 8-bit app icon (.ico). Defaults to the one committed next to this script. Regenerate or tweak it
   # with `python scripts\make-icon.py`. Pass "" to build with jpackage's default icon.
   [string]$Icon = (Join-Path $PSScriptRoot "app-icon.ico")
@@ -139,9 +139,9 @@ $jpackageArgs = @(
   # NO baked -DMQMANAGER_DATA_DIR here (on purpose). A hard-coded C:\ProgramData path is the usual reason
   # a double-clicked .exe "does nothing" on a locked-down VDI: the user cannot create that folder, H2 and
   # Flyway fail on startup, and the console flashes shut before the error can be read. Instead the data
-  # directory is chosen at launch: BASLAT.bat (written into the image below) points it at a per-user
-  # %LOCALAPPDATA% folder that is always writable, and a bare double-click of the .exe falls back to a
-  # `data` folder next to the .exe. Either way there is nothing under ProgramData to be denied.
+  # directory is chosen at launch: BASLAT.bat (written below) reuses an adjacent data\ folder when one
+  # exists and otherwise chooses a per-user %LOCALAPPDATA% folder. Either way there is nothing under
+  # ProgramData to be denied.
   "--java-options", "-Xmx512m",
   # Double-clicking an icon should land the user on the app, so open their browser once it is serving.
   # Off by default in the app; every desktop launcher turns it on. Close the console window to stop.
@@ -182,8 +182,8 @@ if ($Type -eq "app-image") {
   $AppFolder = Join-Path $DestDir $AppName
 
   # A double-click launcher next to the .exe. Two things a bare .exe double-click cannot do on a VDI:
-  #   1. put the H2 store somewhere always writable (%LOCALAPPDATA%), sidestepping the ProgramData
-  #      permission wall that makes the .exe exit instantly; and
+  #   1. preserve an existing adjacent data\ folder, while still falling back to always-writable
+  #      %LOCALAPPDATA% for a new installation; and
   #   2. keep the console open after the app stops, so a startup error is readable instead of flashing by.
   # Written as ASCII (cmd reads batch files in the OEM code page) with no non-ASCII characters.
   $launcher = @"
@@ -191,7 +191,13 @@ if ($Type -eq "app-image") {
 REM MQ mebaysanization - cift tikla. Veriyi kullaniciya yazilabilir bir klasorde tutar (kilitli VDI'da
 REM ProgramData izin sorunu olmaz) ve hata olursa konsol acik kalir.
 setlocal
-set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"
+if not defined MQMANAGER_DATA_DIR (
+  if exist "%~dp0data\" (
+    set "MQMANAGER_DATA_DIR=%~dp0data"
+  ) else (
+    set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"
+  )
+)
 if not exist "%MQMANAGER_DATA_DIR%" mkdir "%MQMANAGER_DATA_DIR%" 2>nul
 "%~dp0$AppName.exe" %*
 echo.
@@ -220,6 +226,6 @@ if ($Type -eq "app-image") {
 } else {
   Write-Host "Installer: $Artifact"
 }
-Write-Host "Data (connections + AES key): %LOCALAPPDATA%\MQmebaysanization\data via BASLAT.bat,"
-Write-Host "or a 'data' folder beside the .exe if you launch it directly."
+Write-Host "Data (connections + AES key): an existing data\ folder beside the app is preferred;"
+Write-Host "otherwise BASLAT.bat uses %LOCALAPPDATA%\MQmebaysanization\data."
 Write-Host "After launch, open http://localhost:48080"

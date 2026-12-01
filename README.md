@@ -23,6 +23,7 @@ java -jar target/mq-mebaysanization-*.jar
 ```
 
 Open **<http://localhost:48080>**, create a connection, press **Test connection**, then **Browse…**.
+The running Maven project version is shown in version banners in the app header and footer.
 Full walk-through: [Getting started](docs/guide/01-getting-started.md).
 
 > There is no pre-built download: the JAR bundles IBM's MQ client, which cannot be redistributed. You build

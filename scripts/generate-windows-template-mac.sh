@@ -16,6 +16,7 @@ set -euo pipefail
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MQ mebaysanization"
 JAR_NAME_PATTERN='mq-mebaysanization-*.jar'
+GO_WINRES_VERSION="v0.3.3"
 FAT_JAR=""
 OUT_ZIP=""
 JRE_ZIP=""
@@ -161,8 +162,22 @@ cp "$WORK/extract/$NEW_JAR" "$APPIMG/app/"
 cp -R "$WORK/extract/lib" "$APPIMG/app/lib"
 
 echo "==> Cross-compiling Windows launcher..."
+LAUNCHER_SOURCE="$WORK/windows-launcher"
+mkdir -p "$LAUNCHER_SOURCE"
+cp "$PROJECT_DIR/scripts/windows-launcher/go.mod" \
+   "$PROJECT_DIR/scripts/windows-launcher/main.go" "$LAUNCHER_SOURCE/"
 (
-  cd "$PROJECT_DIR/scripts/windows-launcher"
+  cd "$LAUNCHER_SOURCE"
+  go run "github.com/tc-hib/go-winres@$GO_WINRES_VERSION" simply \
+    --arch amd64 \
+    --out rsrc \
+    --manifest cli \
+    --product-version "$NEW_VER.0" \
+    --file-version "$NEW_VER.0" \
+    --file-description "MQ mebaysanization Windows launcher" \
+    --product-name "MQ mebaysanization" \
+    --original-filename "$APP_NAME.exe" \
+    --icon "$PROJECT_DIR/scripts/app-icon.ico"
   CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath \
     -ldflags "-s -w -X main.jarName=$NEW_JAR -X main.appVersion=$NEW_VER" \
     -o "$APPIMG/$APP_NAME.exe" .
@@ -174,12 +189,27 @@ MAGIC="$(od -An -tx1 -N2 "$LAUNCHER" | tr -d ' \n')"
   die "Cross-compiled launcher does not have an MZ/PE header: $LAUNCHER"
 file "$LAUNCHER" | grep -Eqi 'PE32\+|PE32' ||
   die "Cross-compiled launcher is not recognised as a Windows PE executable."
+RESOURCE_CHECK="$WORK/launcher-resources"
+(
+  cd "$LAUNCHER_SOURCE"
+  go run "github.com/tc-hib/go-winres@$GO_WINRES_VERSION" extract \
+    --dir "$RESOURCE_CHECK" "$LAUNCHER"
+)
+find "$RESOURCE_CHECK" -maxdepth 1 -type f -iname '*.ico' -print -quit |
+  grep -F '.' >/dev/null ||
+  die "Windows launcher was generated without the repository icon."
 
 cat > "$APPIMG/Baslat-yedek.bat" <<'BAT'
 @echo off
 REM MQ mebaysanization Windows launcher. The bundled Go .exe also applies this setting.
 setlocal
-set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"
+if not defined MQMANAGER_DATA_DIR (
+  if exist "%~dp0data\" (
+    set "MQMANAGER_DATA_DIR=%~dp0data"
+  ) else (
+    set "MQMANAGER_DATA_DIR=%LOCALAPPDATA%\MQmebaysanization\data"
+  )
+)
 if not exist "%MQMANAGER_DATA_DIR%" mkdir "%MQMANAGER_DATA_DIR%" 2>nul
 "%~dp0MQ mebaysanization.exe" %*
 echo.
@@ -197,7 +227,8 @@ MQ mebaysanization $NEW_VER - Windows
 2. "MQ mebaysanization.exe" dosyasini tek basina kopyalamayin; app/ ve jre/ klasorleri yaninda
    kalmalidir.
 3. Uygulama acildiginda http://localhost:48080 adresine gidin.
-4. Baglanti verileri ve sifreleme anahtari %LOCALAPPDATA%\\MQmebaysanization\\data altina yazilir.
+4. Yaninda bir data klasoru varsa baglanti verileri ondan okunur/yazilir. Yoksa
+   %LOCALAPPDATA%\\MQmebaysanization\\data kullanilir.
 
 Bu paket IBM MQ istemcisini icerir ve yalnizca organizasyon ici kullanim icin tasarlanmistir.
 EOF
