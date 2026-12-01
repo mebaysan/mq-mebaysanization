@@ -1,5 +1,10 @@
 export type Provider = 'ACTIVE_MQ' | 'ARTEMIS' | 'IBM_MQ' | 'KAFKA'
 
+export interface HealthStatus {
+  ok: boolean
+  version: string
+}
+
 export interface ConnectionProfile {
   id: number
   name: string

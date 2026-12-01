@@ -3,6 +3,7 @@
  * `['connections', id, 'queue', name]` refreshes that queue's depth and message list together.
  */
 export const queryKeys = {
+  health: ['health'] as const,
   connections: ['connections'] as const,
   connection: (id: number) => ['connections', id] as const,
   queue: (id: number, queueName: string) => ['connections', id, 'queue', queueName] as const,

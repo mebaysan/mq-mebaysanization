@@ -22,7 +22,8 @@ java -jar target/mq-mebaysanization-*.jar
 ```
 
 The JAR carries its version in the filename — `mq-mebaysanization-<version>.jar` — so an archived or
-copied JAR says what it is without anyone having to rename it.
+copied JAR says what it is without anyone having to rename it. The same Maven project version appears
+in the version banner in the app footer.
 
 ---
 

@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Outlet, Route, Routes } from 'react-router'
 
+import { useHealth } from './api/health'
 import { CommandPalette } from './components/CommandPalette'
 import { SearchIcon } from './components/icons'
 import { ToastProvider } from './components/ToastProvider'
@@ -17,8 +18,15 @@ const navLinkClass = ({ isActive }: { isActive: boolean }) =>
   }`
 
 function Layout() {
+  const health = useHealth()
+  const versionLabel = health.data?.ok
+    ? `Version v${health.data.version}`
+    : health.isPending
+      ? 'Version loading…'
+      : 'Version unavailable'
+
   return (
-    <div className="min-h-full bg-bg text-fg">
+    <div className="flex min-h-full flex-col bg-bg text-fg">
       <header className="sticky top-0 z-30 border-b border-line/80 bg-surface/80 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
           <div className="flex items-center gap-2.5">
@@ -68,9 +76,27 @@ function Layout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-6xl px-6 py-8">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-6 py-8">
         <Outlet />
       </main>
+      <footer className="border-t border-line/70 bg-surface/70">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-3">
+          <span className="text-xs text-fg-subtle">MQ mebaysanization</span>
+          <span
+            className="inline-flex items-center gap-1.5 rounded-full border border-brand-200 bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:border-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
+            aria-label="Application version"
+            aria-live="polite"
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                health.data?.ok ? 'bg-emerald-500' : 'bg-fg-subtle'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="font-mono">{versionLabel}</span>
+          </span>
+        </div>
+      </footer>
     </div>
   )
 }
