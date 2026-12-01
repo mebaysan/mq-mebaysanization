@@ -6,8 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 One Spring Boot application that operates message queues on **ActiveMQ Classic, ActiveMQ Artemis, IBM MQ
 and Apache Kafka**. The React UI is compiled into the same JAR, so the only runtime dependency is a Java
-21 JRE — no Node, no database server, no native IBM MQ client. `README.md` is the user-facing manual and
-is unusually detailed; read the relevant section before changing behaviour it documents.
+21 JRE — no Node, no database server, no native IBM MQ client. `README.md` is the landing page and
+`docs/README.md` is the user-facing manual (a numbered book: `guide/`, `providers/`, `reference/`,
+`development/`); read the relevant chapter before changing behaviour it documents, and update it in the
+same commit.
 
 **There is no authentication anywhere in this build.** That is a stated constraint, not an oversight, and
 several decisions follow from it (no H2 console, no JMX, `ObjectMessage` is never deserialized).
@@ -35,8 +37,8 @@ mvn -Pskip-frontend test -Dtest=LogBufferTest#oldestFirstStillReturnsTheNewestPa
 Two-terminal development:
 
 ```bash
-mvn spring-boot:run                # :8080, does NOT build the frontend
-cd frontend && npm run dev         # :5173, proxies /api to :8080
+mvn spring-boot:run                # :48080, does NOT build the frontend
+cd frontend && npm run dev         # :5173, proxies /api to :48080
 cd frontend && npx tsc --noEmit    # the only automated gate the UI has — see "Frontend" below
 ```
 
@@ -164,7 +166,8 @@ No test needs a broker, Docker or the network. JMS providers run against in-proc
 (`support/EmbeddedActiveMqBroker`, `EmbeddedArtemisBroker`); Kafka uses `MockConsumer`/`MockProducer` and
 a Mockito `Admin`; controllers use `@WebMvcTest`; `support/MessagingTestFixture` assembles the *real*
 production stack with no Spring context. IBM MQ cannot be integration-tested at all — its correctness
-rests on asserting the built connection properties key-by-key plus the manual checklist in `README.md`.
+rests on asserting the built connection properties key-by-key plus the manual checklist in
+`docs/development/04-manual-testing.md`.
 
 ## Versioning
 
@@ -216,10 +219,11 @@ consequences that are easy to get wrong:
   open-source licence. On a public repo both release assets and Actions artifacts are world-readable,
   so either one redistributes IBM's client to the world. `release.yml` used to gate this behind a
   `PUBLISH_JAR` variable; that switch was deliberately deleted rather than left set to false. Do not
-  reintroduce it. Users build their own JAR — that is what `mvn clean package` in `README.md` is for.
+  reintroduce it. Users build their own JAR — that is what `mvn clean package` in `README.md` and `docs/guide/01-getting-started.md` is for.
 - **The project's own licence and IBM's are separate questions.** Apache-2.0 covers this source and
-  grants nothing in any bundled dependency. `README.md` keeps them in two sections (`## License`,
-  `## Third-party notices`) for exactly that reason; do not merge them back together.
+  grants nothing in any bundled dependency. `README.md` (`## License`) and `docs/licensing.md` (separate
+  Apache-2.0 and IBM-client sections) keep them apart for exactly that reason; do not merge them back
+  together.
 
 `maven-resources-plugin` copies `LICENSE` and `NOTICE` into `META-INF/` at `prepare-package` so they
 travel with the JAR (Apache-2.0 §4(a) and §4(d)). A new bundled dependency means a new entry in

@@ -9,8 +9,8 @@ before writing code is open an issue and check the change is wanted.
 
 Read [`CLAUDE.md`](CLAUDE.md). It is written for AI coding agents but it is the honest architecture
 guide: the two provider seams, the constraints that will bite you, and the doctrine the whole codebase
-is organised around. `README.md` is the user-facing manual and is unusually detailed — if you are
-changing behaviour it documents, update it in the same commit.
+is organised around. The user-facing manual is the [`docs/`](docs/README.md) book (the README is just the
+landing page) — if you are changing behaviour it documents, update the matching chapter in the same commit.
 
 The one rule worth repeating here: **results must not lie.** The brokers genuinely differ, and this
 codebase refuses to paper over it. A result never reads like success when it is not, and a number is
@@ -30,12 +30,13 @@ mvn -Pskip-frontend test   # backend only, and much faster
 Two-terminal development:
 
 ```bash
-mvn spring-boot:run              # :8080, does NOT build the frontend
-cd frontend && npm run dev       # :5173, proxies /api to :8080
+mvn spring-boot:run              # :48080, does NOT build the frontend
+cd frontend && npm run dev       # :5173, proxies /api to :48080
 ```
 
-There is a throwaway broker launcher for driving the UI by hand — see *A local broker for manual
-testing* in `README.md`.
+There is a throwaway broker launcher for driving the UI by hand — see
+[A local broker](docs/development/04-manual-testing.md#a-local-broker). The full contributor guide —
+`make` targets, the PR gate, style — is [Development workflow](docs/development/02-dev-workflow.md).
 
 ## Before you open a PR
 

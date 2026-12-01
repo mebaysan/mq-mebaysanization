@@ -49,7 +49,7 @@ its own licence. The notable ones:
 The IBM MQ client is proprietary. Building this project produces a JAR containing
 IBM restricted materials; redistributing that JAR is a decision the builder makes
 under IBM's terms, not under this project's Apache-2.0 licence. See the
-"Third-party notices" section of README.md.
+"Third-party notices" section of docs/licensing.md.
 
 The frontend dependency tree (frontend/package-lock.json) is entirely permissive:
 MIT, ISC, Apache-2.0 and BSD-3-Clause, plus MPL-2.0 build-time-only native

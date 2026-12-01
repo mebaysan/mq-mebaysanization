@@ -34,7 +34,7 @@ application's own recent log lines on the Logs page.
 The intended deployment is a single operator on `localhost`, or behind an authenticating reverse
 proxy. Note the current default: **the server binds to all interfaces**, so on a shared network it is
 reachable by others until you set `SERVER_ADDRESS=127.0.0.1`. See
-[the warning at the top of README.md](README.md#-this-version-has-no-authentication).
+[the security model](docs/guide/05-security.md).
 
 ### The connection test is an outbound-reachability primitive
 
@@ -45,7 +45,7 @@ name; it can be documented, not removed.
 
 ### Broker connections are plaintext
 
-TLS to brokers is not implemented — see *Not in this version* in `README.md`. Kafka credentials go
+TLS to brokers is not implemented — see [Limitations](docs/reference/03-limitations.md). Kafka credentials go
 over `SASL_PLAINTEXT`; `SASL_SSL`, SCRAM, OAUTHBEARER and mTLS are out of scope in this version.
 Broker passwords travel in the clear on the wire.
 
@@ -53,7 +53,7 @@ Broker passwords travel in the clear on the wire.
 
 Only the password field is encrypted at rest. The override round-trips through the edit form, so it is
 stored and returned as typed. Credentials pasted into it are readable via `GET /api/connections`.
-Documented at the field, and in *Encryption and key management* in `README.md`.
+Documented at the field, and in [Encryption at rest](docs/guide/05-security.md#encryption-at-rest).
 
 ### The encryption key sits next to the database it protects
 
