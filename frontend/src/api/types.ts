@@ -197,6 +197,107 @@ export interface CreateTopicResult {
   note: string | null
 }
 
+export interface TopicBroker {
+  id: number
+  host: string
+  port: number
+  rack: string | null
+}
+
+export interface TopicConfigProperty {
+  name: string
+  /** Null and `sensitive=true` means Kafka deliberately withheld the value. */
+  value: string | null
+  source: string
+  defaultValue: boolean
+  sensitive: boolean
+  readOnly: boolean
+  dynamicTopicOverride: boolean
+  documentation: string | null
+}
+
+export interface TopicPartitionProperties {
+  partition: number
+  leaderBrokerId: number | null
+  replicaBrokerIds: number[]
+  inSyncReplicaBrokerIds: number[]
+  targetReplicaBrokerIds: number[]
+  addingReplicaBrokerIds: number[]
+  removingReplicaBrokerIds: number[]
+}
+
+export interface TopicProperties {
+  name: string
+  internal: boolean
+  partitionCount: number
+  /** Null means the partitions do not share one uniform factor. */
+  replicationFactor: number | null
+  brokers: TopicBroker[]
+  partitions: TopicPartitionProperties[]
+  configs: TopicConfigProperty[]
+  reassignmentInProgress: boolean
+  message: string
+  note: string | null
+}
+
+export interface CopyTopicRequest {
+  sourceTopic: string
+  name: string
+}
+
+export interface CopyTopicResult {
+  sourceTopic: string
+  name: string
+  partitions: number
+  replicationFactor: number
+  copiedConfigNames: string[]
+  message: string
+  note: string | null
+}
+
+export type TopicConfigChangeOperation = 'SET' | 'DELETE'
+
+export interface TopicConfigChange {
+  name: string
+  value?: string
+  operation: TopicConfigChangeOperation
+}
+
+export interface UpdateTopicConfigsResult {
+  topic: string
+  changedConfigCount: number
+  configs: TopicConfigProperty[]
+  message: string
+  note: string | null
+}
+
+export interface IncreaseTopicPartitionsRequest {
+  totalPartitionCount: number
+}
+
+export interface IncreaseTopicPartitionsResult {
+  topic: string
+  previousPartitionCount: number
+  partitionCount: number
+  message: string
+  note: string | null
+}
+
+export interface TopicReplicaAssignment {
+  partition: number
+  replicaBrokerIds: number[]
+}
+
+export type TopicReassignmentStatus = 'ACCEPTED' | 'IN_PROGRESS' | 'COMPLETED'
+
+export interface ReassignTopicPartitionsResult {
+  topic: string
+  status: TopicReassignmentStatus
+  targetAssignments: TopicReplicaAssignment[]
+  message: string
+  note: string | null
+}
+
 export type LogLevel = 'TRACE' | 'DEBUG' | 'INFO' | 'WARN' | 'ERROR'
 
 export interface LogEntry {

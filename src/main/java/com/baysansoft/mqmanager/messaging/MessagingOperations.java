@@ -7,16 +7,25 @@ import org.springframework.http.HttpStatus;
 import com.baysansoft.mqmanager.domain.ConnectionProfile;
 import com.baysansoft.mqmanager.messaging.model.BrowseResult;
 import com.baysansoft.mqmanager.messaging.model.ConnectionTestResult;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
 import com.baysansoft.mqmanager.messaging.model.DepthOutcome;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
 import com.baysansoft.mqmanager.messaging.model.DestinationQuery;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.MessageQuery;
 import com.baysansoft.mqmanager.messaging.model.OutboundMessage;
 import com.baysansoft.mqmanager.messaging.model.PurgeOutcome;
 import com.baysansoft.mqmanager.messaging.model.QueueMessageView;
+import com.baysansoft.mqmanager.messaging.model.ReassignTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.TopicProperties;
+import com.baysansoft.mqmanager.messaging.model.TopicReassignmentOutcome;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsCommand;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsOutcome;
 import com.baysansoft.mqmanager.web.MqOperationException;
 
 /**
@@ -112,6 +121,43 @@ public interface MessagingOperations {
                 "Creating a destination on request is a Kafka operation. The JMS providers either create "
                         + "a queue on first use or not at all, so there is nothing here to create "
                         + "explicitly.");
+    }
+
+    /**
+     * Inspects one named Kafka topic. Defaults deliberately refuse for providers without topic
+     * administration rather than returning partial queue metadata under a topic-shaped name.
+     */
+    default TopicProperties inspectTopic(ConnectionProfile profile, String topic) {
+        throw unsupportedTopicAdministration("inspect");
+    }
+
+    /** Creates a Kafka topic from another topic's logical properties. */
+    default CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
+        throw unsupportedTopicAdministration("copy");
+    }
+
+    /** Applies incremental Kafka topic configuration changes. */
+    default UpdateTopicConfigsOutcome updateTopicConfigs(ConnectionProfile profile,
+            UpdateTopicConfigsCommand command) {
+        throw unsupportedTopicAdministration("update configuration for");
+    }
+
+    /** Raises a Kafka topic's total partition count. */
+    default IncreaseTopicPartitionsOutcome increaseTopicPartitions(ConnectionProfile profile,
+            IncreaseTopicPartitionsCommand command) {
+        throw unsupportedTopicAdministration("increase partitions for");
+    }
+
+    /** Submits explicit per-partition Kafka replica targets. */
+    default TopicReassignmentOutcome reassignTopicPartitions(ConnectionProfile profile,
+            ReassignTopicPartitionsCommand command) {
+        throw unsupportedTopicAdministration("reassign replicas for");
+    }
+
+    private static MqOperationException unsupportedTopicAdministration(String action) {
+        return new MqOperationException("OPERATION_NOT_SUPPORTED", HttpStatus.NOT_IMPLEMENTED,
+                "Cannot " + action + " a topic on this provider. Topic configuration and topology "
+                        + "administration are Kafka operations.");
     }
 
     default long purge(ConnectionProfile profile, String queueName) {

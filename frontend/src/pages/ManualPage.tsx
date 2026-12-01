@@ -21,6 +21,7 @@ const SECTIONS = [
   { id: 'connections', title: '1. Create a connection' },
   { id: 'discover', title: '2. Find a queue or topic' },
   { id: 'open', title: '3. Open a queue or topic' },
+  { id: 'kafka-admin', title: 'Kafka topic administration' },
   { id: 'browse', title: '4. Read messages' },
   { id: 'depth', title: '5. Read the depth' },
   { id: 'send', title: '6. Send a message' },
@@ -244,6 +245,46 @@ export default function ManualPage() {
             </tr>
           ))}
         </Table>
+      </Section>
+
+      <Section id="kafka-admin" title="Kafka topic administration">
+        <p>
+          Kafka is the only provider here with an administrative topic definition API.{' '}
+          <strong>New topic</strong> creates one explicitly. Once a topic is open,{' '}
+          <strong>Properties</strong> shows its partitions, leaders, replicas, in-sync replicas,
+          visible brokers and effective configuration, while <strong>Copy topic</strong> creates a
+          new name from that source.
+        </p>
+        <Table head={['Provider', 'Topic administration']}>
+          {PROVIDERS.map((provider) => (
+            <tr key={provider}>
+              <td className="px-3 py-2">
+                <ProviderBadge provider={provider} label={PROVIDER_FIELDS[provider].label} />
+              </td>
+              <td className="px-3 py-2">
+                {PROVIDER_CAVEATS[provider].canManageTopicProperties ? <Yes /> : <No />}
+              </td>
+            </tr>
+          ))}
+        </Table>
+        <p>
+          Configuration rows distinguish an explicit topic override from an inherited broker/default
+          value. Editing a value uses Kafka's incremental config API, so untouched keys are preserved.
+          <strong> Reset to default</strong> deletes the topic override; it does not set the previous
+          value as a new override. Sensitive values stay masked and are never copied back out of Kafka.
+        </p>
+        <p>
+          A copy carries the source's partition count, uniform replication factor and explicit topic
+          overrides only. It does not freeze inherited cluster defaults and does not copy physical
+          broker placement. If Kafka cannot return a sensitive override, or the source partitions do
+          not share one replication factor, the copy is refused before a target is created.
+        </p>
+        <Warn>
+          Partition count can only increase. Replica movement requires an explicit ordered broker-ID
+          list for every changed partition, because replication factor is not one scalar Kafka config
+          and the tool will not guess rack placement or leader order. A reassignment is asynchronous:
+          the page says “in progress” and refreshes until Kafka no longer reports an active target.
+        </Warn>
       </Section>
 
       <Section id="browse" title="4. Read messages">
@@ -577,9 +618,10 @@ export default function ManualPage() {
       <Section id="scope" title="What this tool will not do">
         <p>
           Knowing the edges saves time looking for a button that is not there. This version has no
-          login and no user accounts; it will not create or delete queue and topic definitions; the
-          browse list carries no depth, so a destination has to be opened to see how much is on it; and
-          it does not browse dead-letter queues, edit or replay messages, or connect over TLS.
+          login and no user accounts; it can create and alter Kafka topic definitions but does not
+          define JMS queues/topics or delete topic definitions. The browse list carries no depth, so a
+          destination has to be opened to see how much is on it, and it does not browse dead-letter
+          queues, edit or replay messages, or connect over TLS.
         </p>
         <p>
           A browse is a point-in-time snapshot, not a live view — use <strong>Refresh</strong> to take

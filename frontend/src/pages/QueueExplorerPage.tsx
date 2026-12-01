@@ -31,6 +31,7 @@ import { CreateTopicDialog } from '../features/destinations/CreateTopicDialog'
 import { DestinationList } from '../features/destinations/DestinationList'
 import { FavoriteStar } from '../features/destinations/FavoriteStar'
 import { DestinationPicker } from '../features/destinations/DestinationPicker'
+import { TopicPropertiesDialog } from '../features/destinations/TopicPropertiesDialog'
 import { MessageRow } from '../features/queue/MessageRow'
 import { DEFAULT_CAVEAT, PROVIDER_CAVEATS } from '../features/queue/ProviderCaveats'
 import { SendPanel } from '../features/queue/SendPanel'
@@ -103,6 +104,8 @@ export default function QueueExplorerPage() {
   const [confirmPurge, setConfirmPurge] = useState(false)
   const [pickerOpen, setPickerOpen] = useState(false)
   const [createOpen, setCreateOpen] = useState(false)
+  const [propertiesOpen, setPropertiesOpen] = useState(false)
+  const [copySourceTopic, setCopySourceTopic] = useState<string | null>(null)
 
   // The rail is drag-resizable so long, heavily-prefixed names can be read in full — widen it instead of
   // relying on wrap or a hover tooltip. Width is kept in memory only (no localStorage anywhere, by
@@ -411,6 +414,27 @@ export default function QueueExplorerPage() {
                     )}
                   </div>
                   <div className="flex gap-2">
+                    {caveats.canManageTopicProperties && (
+                      <>
+                        <button
+                          type="button"
+                          className={secondaryButtonClass}
+                          onClick={() => setPropertiesOpen(true)}
+                        >
+                          Properties
+                        </button>
+                        <button
+                          type="button"
+                          className={secondaryButtonClass}
+                          onClick={() => {
+                            setCopySourceTopic(activeQueue)
+                            setCreateOpen(false)
+                          }}
+                        >
+                          Copy topic
+                        </button>
+                      </>
+                    )}
                     <button
                       type="button"
                       className={secondaryButtonClass}
@@ -588,12 +612,28 @@ export default function QueueExplorerPage() {
       />
 
       <CreateTopicDialog
-        open={createOpen}
+        open={createOpen || copySourceTopic !== null}
         connectionId={connectionId}
-        onClose={() => setCreateOpen(false)}
+        sourceTopic={copySourceTopic ?? undefined}
+        onClose={() => {
+          setCreateOpen(false)
+          setCopySourceTopic(null)
+        }}
         onCreated={(name) => {
-          // Open the topic straight after creating it, the same path the picker and a typed name take.
+          // Open the topic straight after creating or copying it, the same path the picker and a
+          // typed name take.
           openEntry({ name, kind: 'TOPIC' })
+        }}
+      />
+
+      <TopicPropertiesDialog
+        open={propertiesOpen}
+        connectionId={connectionId}
+        topicName={activeQueue}
+        onClose={() => setPropertiesOpen(false)}
+        onCopy={(sourceTopic) => {
+          setPropertiesOpen(false)
+          setCopySourceTopic(sourceTopic)
         }}
       />
 

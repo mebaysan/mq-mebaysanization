@@ -8,8 +8,12 @@ import java.util.concurrent.ExecutionException;
 
 import org.apache.kafka.common.KafkaException;
 import org.apache.kafka.common.errors.ClusterAuthorizationException;
+import org.apache.kafka.common.errors.InvalidConfigurationException;
+import org.apache.kafka.common.errors.InvalidPartitionsException;
+import org.apache.kafka.common.errors.InvalidReplicaAssignmentException;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.errors.PolicyViolationException;
+import org.apache.kafka.common.errors.ReassignmentInProgressException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.TopicAuthorizationException;
@@ -89,11 +93,42 @@ class KafkaErrorTranslatorTest {
     @Test
     @DisplayName("a policy violation names compaction, which is the reason a purge is refused")
     void policyViolationExplainsCompaction() {
-        MqOperationException translated =
-                translate(new PolicyViolationException("Records cannot be deleted"));
+        MqOperationException translated = translator.translate(
+                new PolicyViolationException("Records cannot be deleted"), profile, "purge the topic");
 
         assertThat(translated.getCode()).isEqualTo("OPERATION_NOT_SUPPORTED");
         assertThat(translated.getMessage()).contains("cleanup.policy=compact");
+    }
+
+    @Test
+    @DisplayName("topic administration failures receive operation-specific validation codes")
+    void topicAdministrationFailuresHaveSpecificCodes() {
+        MqOperationException invalidConfig = translator.translate(
+                new InvalidConfigurationException("value super-secret is invalid"), profile,
+                "update the topic configuration");
+        assertThat(invalidConfig.getCode()).isEqualTo("TOPIC_CONFIG_INVALID");
+        assertThat(invalidConfig.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(invalidConfig).hasMessageNotContaining("super-secret");
+        assertThat(invalidConfig.getCause()).isNull();
+        assertCode(new InvalidPartitionsException("bad total"),
+                "INVALID_PARTITION_COUNT", HttpStatus.BAD_REQUEST);
+        assertCode(new InvalidReplicaAssignmentException("duplicate broker"),
+                "INVALID_REPLICA_ASSIGNMENT", HttpStatus.BAD_REQUEST);
+        assertCode(new ReassignmentInProgressException("already moving"),
+                "REASSIGNMENT_IN_PROGRESS", HttpStatus.CONFLICT);
+    }
+
+    @Test
+    @DisplayName("a policy rejection outside purge does not claim the topic is compacted")
+    void policyViolationIsNotMislabelledOutsidePurge() {
+        MqOperationException translated = translator.translate(
+                new PolicyViolationException("config policy"), profile,
+                "update the topic configuration");
+
+        assertThat(translated.getCode()).isEqualTo("OPERATION_NOT_SUPPORTED");
+        assertThat(translated.getMessage())
+                .contains("policy")
+                .doesNotContain("compacted");
     }
 
     @Test

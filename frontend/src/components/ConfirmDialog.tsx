@@ -14,7 +14,7 @@ interface ConfirmDialogProps {
   onCancel: () => void
 }
 
-/** Every irreversible action in this tool goes through here — delete, purge, delete-message. */
+/** Every destructive or irreversible broker action goes through here — purge, delete and topology. */
 export function ConfirmDialog({
   open,
   title,

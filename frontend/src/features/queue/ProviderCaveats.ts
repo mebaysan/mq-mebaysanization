@@ -57,6 +57,8 @@ export interface ProviderCaveat {
    * explicitly and the server refuses it with a 501.
    */
   canCreateTopic: boolean
+  /** True exposes topic config, partition and replica administration for an active destination. */
+  canManageTopicProperties: boolean
 }
 
 export const PROVIDER_CAVEATS: Record<Provider, ProviderCaveat> = {
@@ -87,6 +89,7 @@ export const PROVIDER_CAVEATS: Record<Provider, ProviderCaveat> = {
       'reported as "could not list", never as "there is nothing here".',
     listsTopics: true,
     canCreateTopic: false,
+    canManageTopicProperties: false,
   },
   ARTEMIS: {
     noun: 'queue',
@@ -113,6 +116,7 @@ export const PROVIDER_CAVEATS: Record<Provider, ProviderCaveat> = {
       'name is shown as a queue, one without is shown as a topic.',
     listsTopics: true,
     canCreateTopic: false,
+    canManageTopicProperties: false,
   },
   IBM_MQ: {
     noun: 'queue',
@@ -138,6 +142,7 @@ export const PROVIDER_CAVEATS: Record<Provider, ProviderCaveat> = {
       'administrative topic objects, not topic strings, and SYSTEM.* objects are marked internal.',
     listsTopics: true,
     canCreateTopic: false,
+    canManageTopicProperties: false,
   },
   KAFKA: {
     noun: 'topic',
@@ -166,6 +171,7 @@ export const PROVIDER_CAVEATS: Record<Provider, ProviderCaveat> = {
       'as __consumer_offsets are marked as the broker reports them, not guessed at by name.',
     listsTopics: false,
     canCreateTopic: true,
+    canManageTopicProperties: true,
   },
 }
 

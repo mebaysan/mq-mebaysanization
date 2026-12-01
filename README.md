@@ -334,6 +334,42 @@ Two more things worth knowing:
   a producer waits on for a topic that does not exist. Every call here is bounded at ~5 seconds
   (`mqmanager.kafka.*`), which is why a dead broker reports an error instead of freezing the page.
 
+### Administering Kafka topics
+
+For a Kafka connection, **Properties** on an open topic reads one complete admin snapshot:
+
+- partitions, leaders, current replicas, in-sync replicas and visible broker rack/host information;
+- every effective topic config, including whether it is an explicit topic override, inherited, read-only
+  or sensitive;
+- any active replica reassignment, including target, adding and removing broker IDs.
+
+Sensitive config values are returned as null and masked in the UI; this application never substitutes a
+placeholder and presents it as the real value. Configuration editing uses incremental `SET` and
+`DELETE` operations, so untouched config entries are preserved. **Reset to default** deletes the
+topic-level override and shows the inherited value read back from Kafka.
+
+Topology changes are separate operations because Kafka cannot commit them atomically with config
+changes:
+
+- a partition count can be increased, never lowered;
+- replica movement requires an explicit ordered broker-ID list for every partition being changed;
+- Kafka does not expose replication factor as one scalar property. The tool therefore does not choose
+  brokers or claim rack awareness on the user's behalf;
+- the HTTP result is `IN_PROGRESS` (202) until `listPartitionReassignments` proves the move is
+  complete. The page polls only while an assignment is active.
+
+**Copy topic** creates a new topic from the source's partition count, uniform replication factor and
+explicit `DYNAMIC_TOPIC_CONFIG` overrides. Inherited broker/default values are deliberately not copied:
+the new topic continues to follow future cluster defaults. Kafka chooses replica placement for the new
+topic; physical broker assignments are not copied. A source with inconsistent replication factors or a
+sensitive override Kafka will not reveal is refused before any target is created, rather than producing
+an apparently exact but incomplete copy.
+
+These operations need the corresponding Kafka ACLs: `Describe` and `DescribeConfigs` for inspection,
+`Create` for copying/creation, `AlterConfigs` for config changes, and `Alter` for partition increases
+and replica reassignment. A user can still browse records with fewer permissions, and a denied admin
+operation remains an ordinary 403 `BROKER_NOT_AUTHORIZED`.
+
 ### Message bodies
 
 `ObjectMessage` bodies are **deliberately not deserialized** — only the headers and properties are
@@ -463,12 +499,14 @@ Runs with **no Docker, no brokers running, and no network** — the frontend bui
   every property back off the built factory, which catches a wrong constant name at build time — the
   failure mode that matters most given there is no queue manager to test against.
 - **Kafka** is mocks-only for the same reason, using Kafka's own `MockProducer` and `MockConsumer` (both
-  ship inside `kafka-clients`) plus a Mockito `Admin`. Send, browse, browse-one, depth, purge, delete-one
-  and error translation are all covered, including that a browse **never calls commit**, that purge
-  reports the real low-watermark delta rather than the offset it asked for, and that delete-one can never
-  return a success. `KafkaClientConfigTest` reads every setting back off the built configuration, the
-  same technique as the IBM MQ test and for the same reason: Kafka *silently ignores* a config key it
-  does not recognise, so a typo'd constant leaves the default in place and no mock would notice.
+  ship inside `kafka-clients`) plus a Mockito `Admin`. Send, browse, browse-one, depth, purge, delete-one,
+  creation, inspection, copy, config alteration, partition increases, replica reassignment and error
+  translation are all covered, including that a browse **never calls commit**, that purge reports the
+  real low-watermark delta rather than the offset it asked for, and that an accepted replica move is
+  reported as in progress rather than completed without verification. `KafkaClientConfigTest` reads
+  every setting back off the built configuration, the same technique as the IBM MQ test and for the
+  same reason: Kafka *silently ignores* a config key it does not recognise, so a typo'd constant
+  leaves the default in place and no mock would notice.
 
   `spring-kafka-test`'s `EmbeddedKafkaKraftBroker` was considered and rejected. It declares ZooKeeper
   3.8.6 at compile scope, which depends on `netty-transport-native-epoll` **with a platform classifier**
@@ -618,6 +656,20 @@ auto-creates).
     **Show internal** on, and it is flagged because the broker says it is internal, not because of its
     name. Open one from the list, then reload the page: it is in the remembered row underneath the name
     box.
+14. Open **Properties**. Partition count, replication factor, broker racks, effective values and config
+    sources match `kafka-topics.sh --describe` plus `kafka-configs.sh --describe`. A topic override is
+    labelled differently from an inherited broker default.
+15. Change `retention.ms`, refresh, then **Reset to default**. The override disappears from
+    `kafka-configs.sh` and the effective value is read back from the inherited source rather than left
+    as the old override.
+16. Increase a topic from 3 to 4 partitions. Refreshing reports 4, and a second request for 4 or fewer
+    fails with `INVALID_PARTITION_COUNT`; Kafka partition counts cannot be reduced.
+17. **Copy topic** into a new name. It has the same partition count, uniform replication factor and
+    explicit topic overrides, but not broker placement. Inherited cluster defaults are not shown as
+    explicit overrides on the copy.
+18. On a multi-broker cluster, submit an explicit replica assignment for one partition. The response is
+    `IN_PROGRESS` while Kafka is copying, and the Properties view stops polling only after
+    `listPartitionReassignments` reports no target.
 
 ### A manual check worth doing for the Apache brokers too
 
@@ -710,6 +762,12 @@ name and a dotted path segment would be treated as a static file request.
 | `DELETE` | `/api/connections/{id}/queue/purge?queueName=` |
 | `GET` | `/api/connections/{id}/queue/depth?queueName=` |
 | `GET` | `/api/connections/{id}/destinations?kind=&prefix=&limit=` |
+| `POST` | `/api/connections/{id}/destinations` *(Kafka topic creation)* |
+| `GET` | `/api/connections/{id}/topics/properties?topicName=` |
+| `POST` | `/api/connections/{id}/topics/copy` |
+| `PUT` | `/api/connections/{id}/topics/configs?topicName=` |
+| `POST` | `/api/connections/{id}/topics/partitions?topicName=` |
+| `PUT` | `/api/connections/{id}/topics/reassignments?topicName=` |
 | `GET` | `/api/connections/{id}/saved-destinations` |
 | `POST` | `/api/connections/{id}/saved-destinations` *(records an open; upsert by name)* |
 | `PUT` | `/api/connections/{id}/saved-destinations/pin` |
@@ -725,6 +783,16 @@ On `/api/logs`, `from` and `to` are **absolute ISO-8601 instants** (`2026-08-09T
 `prefix` on `/destinations` is a **name prefix, not a substring**, on every provider: IBM MQ pushes it
 down to the queue manager as `prefix*` and the others apply it after the fact. Substring search is a
 client-side thing the picker does over the page it already has, and it says so.
+
+`POST /destinations` takes `{"name","partitions","replicationFactor","configs"}` for explicit Kafka
+creation. `POST /topics/copy` takes `{"sourceTopic","name"}`; only explicit source-topic overrides are
+copied. `PUT /topics/configs` takes
+`{"changes":[{"name":"retention.ms","value":"604800000","operation":"SET"}, {"name":"cleanup.policy","operation":"DELETE"}]}`.
+`DELETE` resets the named override to the inherited/default value. `POST /topics/partitions` takes
+`{"totalPartitionCount":N}`, and `PUT /topics/reassignments` takes complete ordered target broker-ID
+lists in `{"assignments":[{"partition":0,"replicaBrokerIds":[1,2,3]}]}`. A reassignment response uses
+202 while its status is `IN_PROGRESS` and 200 only when the immediate verification reports
+`COMPLETED`.
 
 On `PUT`, omitting `password` keeps the stored one and sending `""` clears it — the current value is
 never sent to the client, so an unchanged edit form has nothing to resubmit.
@@ -766,6 +834,13 @@ Kafka adds a few codes of its own, all in the same shape:
 | `QUEUE_NAME_INVALID` | 400 | Kafka rejected the topic name itself |
 | `OPERATION_NOT_SUPPORTED` | 400 | Sending with a `messageType`. Every Kafka record value is bytes already, so there is nothing to choose — refused rather than quietly ignored |
 | `OPERATION_NOT_SUPPORTED` | 400 | Sending with a `targetClient`. That chooses whether IBM MQ writes an MQRFH2 header ahead of the body; Kafka has no such header for either answer to be about |
+| `TOPIC_CONFIG_INVALID` | 400 | Kafka rejected one or more config values |
+| `TOPIC_CONFIG_UNKNOWN` / `TOPIC_CONFIG_READ_ONLY` / `TOPIC_CONFIG_NOT_OVERRIDDEN` | 400 | The requested config cannot be changed in that way |
+| `INVALID_PARTITION_COUNT` | 400 | The total did not increase; Kafka partition counts cannot be reduced |
+| `INVALID_REPLICA_ASSIGNMENT` | 400 | A partition or broker ID is invalid, duplicated or unchanged |
+| `REASSIGNMENT_IN_PROGRESS` | 409 | Another replica move is active for at least one requested partition |
+| `TOPIC_COPY_NOT_SUPPORTED` / `TOPIC_COPY_SENSITIVE_CONFIG` | 409 | The source cannot be copied faithfully; no target topic was created |
+| `QUEUE_ALREADY_EXISTS` / `INVALID_REPLICATION_FACTOR` | 409 / 400 | Creation or copy targeted an existing topic, or requested more replicas than the cluster can place |
 | `COMPRESSION_CODEC_UNAVAILABLE` | 502 | A compressed batch whose native codec could not load on this platform |
 
 ---

@@ -9,8 +9,12 @@ import java.util.concurrent.ExecutionException;
 
 import org.apache.kafka.common.errors.AuthenticationException;
 import org.apache.kafka.common.errors.AuthorizationException;
+import org.apache.kafka.common.errors.InvalidConfigurationException;
+import org.apache.kafka.common.errors.InvalidPartitionsException;
+import org.apache.kafka.common.errors.InvalidReplicaAssignmentException;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.errors.PolicyViolationException;
+import org.apache.kafka.common.errors.ReassignmentInProgressException;
 import org.apache.kafka.common.errors.SaslAuthenticationException;
 import org.apache.kafka.common.errors.TimeoutException;
 import org.apache.kafka.common.errors.UnknownTopicOrPartitionException;
@@ -58,6 +62,27 @@ public class KafkaErrorTranslator {
                     "Kafka rejected that topic name. Names may use letters, digits, dot, underscore and "
                             + "hyphen, and may not be \".\" or \"..\".");
         }
+        if (cause instanceof InvalidConfigurationException) {
+            // The broker exception may echo the rejected value. Do not attach it: this endpoint can be
+            // used to set credentials-like config and debug logging must not turn the value into a log
+            // line or stack-trace string.
+            return new MqOperationException("TOPIC_CONFIG_INVALID", HttpStatus.BAD_REQUEST,
+                    "Kafka rejected one or more topic configuration values.");
+        }
+        if (cause instanceof InvalidPartitionsException) {
+            return error(cause, "INVALID_PARTITION_COUNT", HttpStatus.BAD_REQUEST,
+                    "Kafka rejected the requested partition count. Topics can only be increased to a "
+                            + "total larger than their current count.");
+        }
+        if (cause instanceof InvalidReplicaAssignmentException) {
+            return error(cause, "INVALID_REPLICA_ASSIGNMENT", HttpStatus.BAD_REQUEST,
+                    "Kafka rejected one or more target replica assignments. Broker IDs must exist, "
+                            + "be unique per partition, and produce a valid placement.");
+        }
+        if (cause instanceof ReassignmentInProgressException) {
+            return error(cause, "REASSIGNMENT_IN_PROGRESS", HttpStatus.CONFLICT,
+                    "A replica reassignment is already in progress for this topic partition.");
+        }
         if (cause instanceof SaslAuthenticationException || cause instanceof AuthenticationException) {
             return error(cause, "BROKER_AUTH_FAILED", HttpStatus.UNAUTHORIZED,
                     "Authentication to " + target + " failed. Check the username and password.");
@@ -71,9 +96,13 @@ public class KafkaErrorTranslator {
                             + "Delete on the topic.");
         }
         if (cause instanceof PolicyViolationException) {
+            if ("purge the topic".equals(action)) {
+                return error(cause, "OPERATION_NOT_SUPPORTED", HttpStatus.CONFLICT,
+                        "The broker refused to purge this topic. A compacted topic "
+                                + "(cleanup.policy=compact) cannot have its records deleted.");
+            }
             return error(cause, "OPERATION_NOT_SUPPORTED", HttpStatus.CONFLICT,
-                    "The broker refused that operation on this topic. A compacted topic "
-                            + "(cleanup.policy=compact) cannot have its records deleted.");
+                    "The broker refused that topic administration operation under its policy.");
         }
         if (cause instanceof UnsupportedVersionException) {
             return error(cause, "BROKER_ERROR", HttpStatus.BAD_GATEWAY,

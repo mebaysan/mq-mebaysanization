@@ -25,10 +25,12 @@ import org.apache.kafka.common.serialization.StringSerializer;
 import com.baysansoft.mqmanager.config.MqManagerProperties;
 import com.baysansoft.mqmanager.domain.ConnectionProfile;
 import com.baysansoft.mqmanager.domain.Provider;
+import com.baysansoft.mqmanager.jms.BrokerPasswordResolver;
 import com.baysansoft.mqmanager.kafka.KafkaClientFactory;
 import com.baysansoft.mqmanager.kafka.KafkaErrorTranslator;
 import com.baysansoft.mqmanager.kafka.KafkaMessagingOperations;
 import com.baysansoft.mqmanager.kafka.KafkaRecordMapper;
+import com.baysansoft.mqmanager.kafka.KafkaTopicAdminOperations;
 
 /**
  * Builds the real {@link KafkaMessagingOperations} over Kafka's own {@code MockProducer} /
@@ -39,9 +41,9 @@ import com.baysansoft.mqmanager.kafka.KafkaRecordMapper;
  * the client it used, and a closed {@code MockConsumer} throws on any subsequent call. That is the
  * opposite of the embedded-broker tests, where one broker is deliberately shared across the class.
  *
- * <p>Reads deliberately go through the {@code Consumer}, not the {@code Admin}: {@code Admin}'s
- * describe/list result types have non-public constructors and cannot be built in a test at all, while
- * {@code MockConsumer} supports every read this tool performs.
+ * <p>Record reads deliberately go through the {@code Consumer}, not the {@code Admin}. Topic
+ * administration is tested with a mocked {@code Admin} result chain instead; those methods need exact
+ * config/topology result types that {@code MockConsumer} does not model.
  */
 public final class KafkaTestFixture {
 
@@ -70,11 +72,16 @@ public final class KafkaTestFixture {
                 return admin;
             }
         };
+        KafkaErrorTranslator errors = new KafkaErrorTranslator();
+        BrokerPasswordResolver passwords = profile -> null;
+        KafkaTopicAdminOperations topicAdmin = new KafkaTopicAdminOperations(factory, passwords,
+                errors, properties);
         return new KafkaMessagingOperations(factory,
-                profile -> null, // no credentials: the mock clients never authenticate
-                new KafkaErrorTranslator(),
+                passwords, // no credentials: the mock clients never authenticate
+                errors,
                 new KafkaRecordMapper(),
-                properties);
+                properties,
+                topicAdmin);
     }
 
     public static KafkaMessagingOperations operations(Producer<String, byte[]> producer,

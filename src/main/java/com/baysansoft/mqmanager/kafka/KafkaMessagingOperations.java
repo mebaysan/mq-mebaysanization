@@ -52,6 +52,8 @@ import com.baysansoft.mqmanager.jms.BrokerUrls;
 import com.baysansoft.mqmanager.messaging.ProviderMessagingOperations;
 import com.baysansoft.mqmanager.messaging.model.BrowseResult;
 import com.baysansoft.mqmanager.messaging.model.ConnectionTestResult;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
@@ -60,10 +62,17 @@ import com.baysansoft.mqmanager.messaging.model.DestinationEntry;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
 import com.baysansoft.mqmanager.messaging.model.DestinationListings;
 import com.baysansoft.mqmanager.messaging.model.DestinationQuery;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.MessageQuery;
 import com.baysansoft.mqmanager.messaging.model.OutboundMessage;
 import com.baysansoft.mqmanager.messaging.model.PurgeOutcome;
 import com.baysansoft.mqmanager.messaging.model.QueueMessageView;
+import com.baysansoft.mqmanager.messaging.model.ReassignTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.TopicProperties;
+import com.baysansoft.mqmanager.messaging.model.TopicReassignmentOutcome;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsCommand;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsOutcome;
 import com.baysansoft.mqmanager.web.MqOperationException;
 
 /**
@@ -105,17 +114,20 @@ public class KafkaMessagingOperations implements ProviderMessagingOperations {
     private final KafkaErrorTranslator errorTranslator;
     private final KafkaRecordMapper recordMapper;
     private final MqManagerProperties properties;
+    private final KafkaTopicAdminOperations topicAdmin;
 
     public KafkaMessagingOperations(KafkaClientFactory clientFactory,
                                     BrokerPasswordResolver passwordResolver,
                                     KafkaErrorTranslator errorTranslator,
                                     KafkaRecordMapper recordMapper,
-                                    MqManagerProperties properties) {
+                                    MqManagerProperties properties,
+                                    KafkaTopicAdminOperations topicAdmin) {
         this.clientFactory = clientFactory;
         this.passwordResolver = passwordResolver;
         this.errorTranslator = errorTranslator;
         this.recordMapper = recordMapper;
         this.properties = properties;
+        this.topicAdmin = topicAdmin;
     }
 
     @Override
@@ -573,6 +585,34 @@ public class KafkaMessagingOperations implements ProviderMessagingOperations {
         } finally {
             closeQuietly(() -> admin.close(closeTimeout()));
         }
+    }
+
+    @Override
+    public TopicProperties inspectTopic(ConnectionProfile profile, String topic) {
+        return topicAdmin.inspectTopic(profile, topic);
+    }
+
+    @Override
+    public CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
+        return topicAdmin.copyTopic(profile, command);
+    }
+
+    @Override
+    public UpdateTopicConfigsOutcome updateTopicConfigs(ConnectionProfile profile,
+            UpdateTopicConfigsCommand command) {
+        return topicAdmin.updateTopicConfigs(profile, command);
+    }
+
+    @Override
+    public IncreaseTopicPartitionsOutcome increaseTopicPartitions(ConnectionProfile profile,
+            IncreaseTopicPartitionsCommand command) {
+        return topicAdmin.increaseTopicPartitions(profile, command);
+    }
+
+    @Override
+    public TopicReassignmentOutcome reassignTopicPartitions(ConnectionProfile profile,
+            ReassignTopicPartitionsCommand command) {
+        return topicAdmin.reassignTopicPartitions(profile, command);
     }
 
     // ------------------------------------------------------------------ delete one

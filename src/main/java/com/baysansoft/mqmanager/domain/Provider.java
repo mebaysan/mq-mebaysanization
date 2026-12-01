@@ -10,6 +10,7 @@ import static com.baysansoft.mqmanager.domain.Provider.Capability.REQUIRES_QUEUE
 import static com.baysansoft.mqmanager.domain.Provider.Capability.SELECTOR_REACHES_ALL_MESSAGES;
 import static com.baysansoft.mqmanager.domain.Provider.Capability.SUPPORTS_BROKER_URL_OVERRIDE;
 import static com.baysansoft.mqmanager.domain.Provider.Capability.SUPPORTS_SINGLE_MESSAGE_DELETE;
+import static com.baysansoft.mqmanager.domain.Provider.Capability.SUPPORTS_TOPIC_ADMINISTRATION;
 import static com.baysansoft.mqmanager.domain.Provider.Capability.SUPPORTS_TARGET_CLIENT;
 import static com.baysansoft.mqmanager.domain.Provider.Capability.USES_BOOTSTRAP_SERVERS;
 
@@ -21,7 +22,7 @@ import static com.baysansoft.mqmanager.domain.Provider.Capability.USES_BOOTSTRAP
  * would make the tool lie to its user. Kafka is not JMS at all and differs far more than the others do
  * from each other.
  *
- * <p>Capabilities are a {@link Set} rather than a constructor full of positional booleans: at nine
+ * <p>Capabilities are a {@link Set} rather than a constructor full of positional booleans: at ten
  * flags a positional list is unreadable and one transposed argument is a silent behaviour change.
  */
 public enum Provider {
@@ -78,7 +79,8 @@ public enum Provider {
      * {@code auto.create.topics.enable}, which most production clusters turn off. Claiming true would be
      * a guess, so the UI says a topic "may not exist" instead.
      */
-    KAFKA("Apache Kafka", EnumSet.of(BROWSE_IS_COMPLETE, USES_BOOTSTRAP_SERVERS));
+    KAFKA("Apache Kafka",
+            EnumSet.of(BROWSE_IS_COMPLETE, SUPPORTS_TOPIC_ADMINISTRATION, USES_BOOTSTRAP_SERVERS));
 
     /** The behavioural facts the rest of the application and the UI branch on. */
     public enum Capability {
@@ -96,6 +98,8 @@ public enum Provider {
         SUPPORTS_BROKER_URL_OVERRIDE,
         /** One message can be removed without touching the rest. */
         SUPPORTS_SINGLE_MESSAGE_DELETE,
+        /** Topic topology and configuration can be inspected and changed through an admin API. */
+        SUPPORTS_TOPIC_ADMINISTRATION,
         /** A send can choose whether the provider writes a header of its own ahead of the body. */
         SUPPORTS_TARGET_CLIENT,
         /** Addressed by a comma-separated bootstrap list instead of a single host and port. */
@@ -151,6 +155,11 @@ public enum Provider {
     /** One message can be deleted on its own. False for Kafka, whose log is immutable. */
     public boolean supportsSingleMessageDelete() {
         return has(SUPPORTS_SINGLE_MESSAGE_DELETE);
+    }
+
+    /** Topic topology and configuration can be inspected and changed through an admin API. */
+    public boolean supportsTopicAdministration() {
+        return has(SUPPORTS_TOPIC_ADMINISTRATION);
     }
 
     /**

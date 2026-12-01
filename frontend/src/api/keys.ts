@@ -17,6 +17,8 @@ export const queryKeys = {
   /** Under the connection prefix, so deleting a connection clears its listing too. */
   destinations: (id: number, kind: string, prefix: string, limit: number) =>
     ['connections', id, 'destinations', kind, prefix, limit] as const,
+  topicProperties: (id: number, topicName: string) =>
+    ['connections', id, 'topics', topicName, 'properties'] as const,
   savedDestinations: (id: number) => ['connections', id, 'saved-destinations'] as const,
   /**
    * Remembered send requests for one destination. Under the connection prefix so deleting a connection

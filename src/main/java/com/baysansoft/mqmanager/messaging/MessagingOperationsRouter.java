@@ -11,16 +11,25 @@ import com.baysansoft.mqmanager.domain.ConnectionProfile;
 import com.baysansoft.mqmanager.domain.Provider;
 import com.baysansoft.mqmanager.messaging.model.BrowseResult;
 import com.baysansoft.mqmanager.messaging.model.ConnectionTestResult;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicCommand;
+import com.baysansoft.mqmanager.messaging.model.CopyTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicCommand;
 import com.baysansoft.mqmanager.messaging.model.CreateTopicOutcome;
 import com.baysansoft.mqmanager.messaging.model.DeleteOutcome;
 import com.baysansoft.mqmanager.messaging.model.DepthOutcome;
 import com.baysansoft.mqmanager.messaging.model.DestinationListing;
 import com.baysansoft.mqmanager.messaging.model.DestinationQuery;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.IncreaseTopicPartitionsOutcome;
 import com.baysansoft.mqmanager.messaging.model.MessageQuery;
 import com.baysansoft.mqmanager.messaging.model.OutboundMessage;
 import com.baysansoft.mqmanager.messaging.model.PurgeOutcome;
 import com.baysansoft.mqmanager.messaging.model.QueueMessageView;
+import com.baysansoft.mqmanager.messaging.model.ReassignTopicPartitionsCommand;
+import com.baysansoft.mqmanager.messaging.model.TopicProperties;
+import com.baysansoft.mqmanager.messaging.model.TopicReassignmentOutcome;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsCommand;
+import com.baysansoft.mqmanager.messaging.model.UpdateTopicConfigsOutcome;
 
 /**
  * Picks the implementation that can talk to a profile's broker, so nothing above this layer has to
@@ -115,5 +124,33 @@ public class MessagingOperationsRouter implements MessagingOperations {
     @Override
     public CreateTopicOutcome createTopic(ConnectionProfile profile, CreateTopicCommand command) {
         return forProfile(profile).createTopic(profile, command);
+    }
+
+    @Override
+    public TopicProperties inspectTopic(ConnectionProfile profile, String topic) {
+        return forProfile(profile).inspectTopic(profile, topic);
+    }
+
+    @Override
+    public CopyTopicOutcome copyTopic(ConnectionProfile profile, CopyTopicCommand command) {
+        return forProfile(profile).copyTopic(profile, command);
+    }
+
+    @Override
+    public UpdateTopicConfigsOutcome updateTopicConfigs(ConnectionProfile profile,
+            UpdateTopicConfigsCommand command) {
+        return forProfile(profile).updateTopicConfigs(profile, command);
+    }
+
+    @Override
+    public IncreaseTopicPartitionsOutcome increaseTopicPartitions(ConnectionProfile profile,
+            IncreaseTopicPartitionsCommand command) {
+        return forProfile(profile).increaseTopicPartitions(profile, command);
+    }
+
+    @Override
+    public TopicReassignmentOutcome reassignTopicPartitions(ConnectionProfile profile,
+            ReassignTopicPartitionsCommand command) {
+        return forProfile(profile).reassignTopicPartitions(profile, command);
     }
 }
