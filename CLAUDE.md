@@ -14,6 +14,9 @@ several decisions follow from it (no H2 console, no JMX, `ObjectMessage` is neve
 
 ## Commands
 
+Run `make help` for the categorized wrapper around the commands below, including the macOS/Windows
+packaging flows and guarded single-test parameters.
+
 ```bash
 mvn clean package                  # tests, then npm build, then the fat JAR
 mvn test                           # backend tests only; needs no broker, no Docker, no network
@@ -175,29 +178,28 @@ rejects a `-SNAPSHOT`, a non-`x.y.z` version, or a version whose tag already exi
 
 ## Windows packaging for the VDI
 
-The deliverable for the VDI is a portable **`MQ-mebaysanization-<version>-win.zip`**: a launch4j `.exe` +
+The deliverable for the VDI is a portable **`MQ-mebaysanization-<version>-win.zip`**: a Windows `.exe` +
 a bundled Windows JRE (`jre/`) + `app/` (the fat JAR extracted to a thin launcher jar + `lib/`) +
-`Baslat-yedek.bat` + `OKU.txt`. It writes its H2 store to a `data\` folder **next to the `.exe`**, which
-is always writable — deliberately not `C:\ProgramData`, whose permission wall made an earlier jpackage
-build's `.exe` exit on launch with nothing on screen.
+`Baslat-yedek.bat` + `OKU.txt`. The launchers put H2 data under
+`%LOCALAPPDATA%\MQmebaysanization\data`, deliberately not `C:\ProgramData`, whose permission wall made an
+earlier jpackage build exit on launch with nothing on screen.
 
-**New versions are built the same way, and NOT with jpackage on macOS.** `jpackage` only targets the OS
-it runs on, so a Windows package cannot be produced here. Instead reuse a known-good prior `-win.zip` as a
-template — its `.exe` and `jre/` are version-independent; only `app/` changes:
+**New versions are built on macOS without jpackage.** The preferred command is:
 
 ```bash
-mvn clean package            # builds the fat JAR (tests + frontend + JAR)
-./scripts/repackage-win.sh   # -> ~/Desktop/MQ-mebaysanization-<version>-win.zip
+./scripts/generate-windows-exe-mac.sh --build
 ```
 
-`scripts/repackage-win.sh` unpacks the template (`~/Desktop/MQ-mebaysanization-1.1.5-win.zip` by
-default), runs `java -Djarmode=tools -jar <fat> extract` to get the thin jar + `lib/`, swaps `app/`,
-repoints `Baslat-yedek.bat`, and **binary-patches the launch4j `.exe`'s embedded jar path** to the new
-name. That patch is safe only when the new jar filename is the **same length** as the template's
-(`1.1.5` → `1.1.8`, `1.2.0`: fine; a two-digit segment like `1.1.10` is not) — on a length mismatch the
-script leaves the `.exe` alone, and `Baslat-yedek.bat` remains the working launcher (regenerate the
-`.exe` with launch4j for a clean fix). `scripts/package-windows.ps1` (jpackage) stays as the alternative
-**run on an actual Windows box**, not here.
+`generate-windows-exe-mac.sh` reuses a compatible `-win.zip` template from `~/Desktop` when one exists:
+it swaps `app/` and safely binary-patches an equal-length embedded JAR filename. When no template exists
+or none is compatible, `generate-windows-template-mac.sh` downloads a checksum-verified Eclipse
+Temurin 21 Windows x64 JRE and cross-compiles `scripts/windows-launcher/main.go` to a Windows x64 PE
+launcher. The generated zip can then become the template for later versions.
+
+`repackage-win.sh` remains the lower-level template operation. Its default mode keeps the historical
+batch-file fallback on length mismatch; `generate-windows-exe-mac.sh` sets strict mode and either
+verifies the `.exe` patch or generates a fresh executable instead. `scripts/package-windows.ps1`
+(jpackage) remains the native Windows alternative and must run on Windows.
 
 The `-win.zip` bundles the IBM MQ client inside `lib/`: internal VDI use only, never redistribute, and it
 lives on the Desktop **outside the repo** — never commit it (same reason the fat JAR is never attached to

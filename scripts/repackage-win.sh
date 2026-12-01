@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Rebuild the portable Windows package for a NEW version WITHOUT jpackage, by reusing the launch4j .exe
-# and the bundled Windows JRE from an existing -win.zip and swapping in the freshly built app.
+# Rebuild the portable Windows package for a NEW version WITHOUT jpackage, by reusing the .exe and
+# bundled Windows JRE from an existing -win.zip and swapping in the freshly built app.
 #
 # WHY THIS EXISTS
 #   jpackage only builds for the OS it runs on, so a Windows package cannot be produced on macOS/Linux.
-#   But the launch4j .exe and the bundled jre/ in a prior -win.zip are version-independent: only the app
-#   (the extracted fat JAR: a thin launcher jar + lib/) changes between releases. So we take a known-good
-#   -win.zip as a TEMPLATE, drop the new app/ in, repoint the launcher at the new jar, and re-zip.
+#   But the launcher .exe and bundled jre/ in a prior -win.zip are version-independent when the embedded
+#   JAR filename has the same length. Only the app (the extracted fat JAR: a thin launcher jar + lib/)
+#   changes between releases. So we take a known-good -win.zip as a TEMPLATE, drop the new app/ in,
+#   repoint the launcher at the new jar, verify the byte replacement, and re-zip.
 #
 # USAGE
 #   scripts/repackage-win.sh [FAT_JAR] [TEMPLATE_WIN_ZIP] [OUT_ZIP]
@@ -20,6 +21,7 @@ set -euo pipefail
 
 PROJECT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MQ mebaysanization"
+REQUIRE_EXE_PATCH="${REQUIRE_EXE_PATCH:-0}"
 
 FAT_JAR="${1:-}"
 TEMPLATE_ZIP="${2:-$HOME/Desktop/MQ-mebaysanization-1.1.5-win.zip}"
@@ -68,17 +70,38 @@ echo "==> Repointing launchers ($OLD_JAR -> $NEW_JAR) ..."
 find "$APPIMG" -maxdepth 1 -iname "*.bat" -print0 | while IFS= read -r -d '' bat; do
   perl -0777 -pi -e "s/\Q$OLD_JAR\E/$NEW_JAR/g" "$bat"
 done
-# The .exe (launch4j) embeds the jar path as a fixed-length ASCII string. An in-place byte replacement is
-# safe ONLY when the two names are the same length; otherwise the PE layout would shift. If they differ,
-# leave the .exe alone and rely on Baslat-yedek.bat (still repointed above), and say so loudly.
+# The launcher embeds the jar path as a fixed-length ASCII string (Launch4j and the Go launcher both do
+# this). An in-place byte replacement is safe ONLY when the two names are the same length; otherwise the
+# PE layout would shift. If they differ, leave the .exe alone and rely on Baslat-yedek.bat (still
+# repointed above), unless REQUIRE_EXE_PATCH=1 requests a strict failure.
 EXE="$APPIMG/$APP_NAME.exe"
-if [[ -f "$EXE" ]]; then
-  if [[ ${#OLD_JAR} -eq ${#NEW_JAR} ]]; then
-    perl -0777 -pi -e "s/\Q$OLD_JAR\E/$NEW_JAR/g" "$EXE"
-    echo "    .exe patched (same-length name)."
-  else
+if [[ ! -f "$EXE" ]]; then
+  if [[ "$REQUIRE_EXE_PATCH" == "1" ]]; then
+    echo "ERROR: template has no '$APP_NAME.exe'; cannot produce a verified Windows executable." >&2
+    exit 1
+  fi
+  echo "    WARNING: template has no '$APP_NAME.exe'; only the batch launcher will be usable."
+else
+  if [[ ${#OLD_JAR} -ne ${#NEW_JAR} ]]; then
+    if [[ "$REQUIRE_EXE_PATCH" == "1" ]]; then
+      echo "ERROR: '$OLD_JAR' and '$NEW_JAR' differ in length." >&2
+      echo "       The embedded launcher path cannot be patched safely on macOS." >&2
+      echo "       Use a template with the same-length JAR name, or regenerate the .exe on Windows." >&2
+      exit 1
+    fi
     echo "    WARNING: '$OLD_JAR' and '$NEW_JAR' differ in length; .exe NOT patched."
     echo "             Use Baslat-yedek.bat to launch, or regenerate the .exe with launch4j."
+  else
+    if ! LC_ALL=C grep -aFq "$OLD_JAR" "$EXE"; then
+      echo "ERROR: the template .exe does not contain '$OLD_JAR'; refusing an unverified patch." >&2
+      exit 1
+    fi
+    perl -0777 -pi -e "s/\Q$OLD_JAR\E/$NEW_JAR/g" "$EXE"
+    if ! LC_ALL=C grep -aFq "$NEW_JAR" "$EXE"; then
+      echo "ERROR: the template .exe did not contain '$NEW_JAR' after patching." >&2
+      exit 1
+    fi
+    echo "    .exe patched and verified (same-length name)."
   fi
 fi
 
@@ -86,5 +109,11 @@ echo "==> Zipping -> $OUT_ZIP"
 find "$WORK/template" -name ".DS_Store" -delete 2>/dev/null || true
 rm -f "$OUT_ZIP"
 ( cd "$WORK/template" && zip -q -r -X "$OUT_ZIP" "$APP_NAME" -x "*.DS_Store" )
+
+if [[ "$REQUIRE_EXE_PATCH" == "1" ]] &&
+   ! unzip -Z1 "$OUT_ZIP" | grep -F "$APP_NAME/$APP_NAME.exe" >/dev/null; then
+  echo "ERROR: output zip does not contain the verified Windows executable." >&2
+  exit 1
+fi
 
 echo "Done. $(du -h "$OUT_ZIP" | cut -f1)  $OUT_ZIP"

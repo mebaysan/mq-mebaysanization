@@ -99,6 +99,54 @@ table generated from the same constants the UI branches on — so it cannot drif
 `registry.npmjs.org`. Maven downloads its own Node (v24.19.0) into `frontend/node/` — you do not need
 Node installed, and nothing Node-related ends up in the JAR.
 
+### Windows executable
+
+On Windows, run the repository's one-command generator:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\generate-windows-exe.ps1
+```
+
+You may also double-click `scripts\build-windows-app.bat`. The script verifies that a JDK 21 with
+`jpackage` is selected, uses `target\mq-mebaysanization-<version>.jar` when present, and otherwise runs
+`mvn clean package` automatically. Use `-BuildJar` to force a fresh Maven build or `-Jar <path>` to
+package a specific pre-built JAR.
+
+The default output is a portable Windows app image in
+`scripts\dist\MQ mebaysanization\`, including `MQ mebaysanization.exe` and its bundled JRE, plus the
+single-file hand-off `scripts\dist\MQ-mebaysanization-<version>-win.zip`. Keep the generated folders
+beside the `.exe`; copy the zip as a unit and extract it before launching. `BASLAT.bat` is the preferred
+VDI launcher because it keeps runtime data under `%LOCALAPPDATA%` and leaves startup errors visible.
+
+To create a standard installer instead, use `-Type exe` (requires the WiX Toolset) or `-Type msi`.
+`jpackage` is platform-specific, so these commands must run on Windows.
+
+On macOS, use the Windows package generator:
+
+```bash
+./scripts/generate-windows-exe-mac.sh --build
+```
+
+When a compatible prior `MQ-mebaysanization-*-win.zip` exists on `~/Desktop`, the script reuses its
+trusted Windows `.exe` and bundled JRE, swaps in the newly built `app/`, binary-patches only an
+equal-length embedded JAR filename, and verifies the patch.
+
+If no template exists, it generates a real template on the Mac instead: it downloads the latest
+Eclipse Temurin 21 Windows x64 JRE from Adoptium (with its published SHA-256 checksum), extracts the
+Spring Boot JAR, and cross-compiles the repository's Go launcher to a Windows x86-64 PE console
+executable. The resulting zip has the same portable `app/` + `jre/` + `.exe` layout and can be reused
+for later equal-length versions. A `--jre-zip <path>` override supports an offline supplied Temurin
+JRE; `--refresh-jre` replaces the local cache. Go, `curl`, `plutil`, and `shasum` are required only
+for this from-scratch path.
+
+Pass `--template <path>` to require a specific reusable template, `--jar <path>` for a pre-built fat
+JAR, and `--output <path>` for another destination. An explicitly supplied template whose old and new
+JAR filenames differ in length is rejected rather than returning an `.exe` that still points at the
+old JAR; omit `--template` and the script generates a fresh launcher instead.
+
+The packaged executable contains the IBM MQ client carried by the application's JAR. It is intended
+for this project's own internal VDI use; do not publish or redistribute it outside the organisation.
+
 ### Client versions
 
 ActiveMQ Classic and Artemis are pinned in `pom.xml` for reasons documented there. `kafka-clients` is
@@ -442,6 +490,19 @@ reply-to queue, so a request/reply consumer reading `MQMD.ReplyToQ` finds it bla
 ---
 
 ## Development
+
+Run `make help` for a categorized list of every build, test, development and Windows packaging
+command. The Makefile keeps the common parameters named (`TEST`, `PORT`, `FAT_JAR`, `WINDOWS_ARGS`)
+and prints examples directly in the help output. Common entry points are:
+
+```bash
+make help
+make package
+make test-backend
+make test-one TEST=KafkaTopicAdminOperationsTest
+make dev-backend
+make windows-mac WINDOWS_ARGS="--build"
+```
 
 ```bash
 # Terminal 1 — backend on :48080 (does not build the frontend)
