@@ -5,6 +5,15 @@ import { useMessageDetail } from '../../api/queue'
 import type { QueueMessage } from '../../api/types'
 import { CopyButton } from '../../components/CopyButton'
 import { secondaryButtonClass } from '../../components/Primitives'
+import { canResend } from './resend'
+
+/** What a row hands up when its Resend button is pressed: the message as fully loaded, not the preview. */
+export interface ResendSource {
+  message: QueueMessage
+  body: string
+  headers: Record<string, string>
+  properties: Record<string, string>
+}
 
 /** Entries as one-per-line `key=value`, matching the bulk-edit format the send form reads back. */
 function entriesToText(entries: Record<string, string>): string {
@@ -63,6 +72,7 @@ export function MessageRow({
   queueName,
   message,
   onDelete,
+  onResend,
 }: {
   connectionId: number
   queueName: string
@@ -73,6 +83,8 @@ export function MessageRow({
    * unavailable right now, and on Kafka it can never exist — a partition is an append-only log.
    */
   onDelete: ((message: QueueMessage) => void) | null
+  /** Loads this message into the send form for editing. It never sends anything by itself. */
+  onResend: (source: ResendSource) => void
 }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -101,6 +113,19 @@ export function MessageRow({
     }
   })()
   const displayBody = pretty && prettyBody ? prettyBody : (fullBody ?? '(no body)')
+
+  const headers = detail.data?.headers ?? message.headers
+  const properties = detail.data?.properties ?? message.properties
+  const resendable = canResend(fullBody, stillTruncated)
+  // Said on the disabled button rather than hidden: the reason a message cannot be copied is itself
+  // information (a tombstone, an undecoded ObjectMessage, a body that has not finished loading).
+  const resendBlockedReason = resendable
+    ? null
+    : fullBody == null
+      ? 'This message has no body the send form can reproduce.'
+      : detail.isError
+        ? 'The full body could not be loaded, and resending the preview would send a cut-off copy.'
+        : 'Waiting for the full body — the preview is cut short.'
 
   return (
     <>
@@ -194,11 +219,26 @@ export function MessageRow({
                 )}
               </div>
 
-              <DefinitionList title="Headers" entries={detail.data?.headers ?? message.headers} />
-              <DefinitionList
-                title="Properties"
-                entries={detail.data?.properties ?? message.properties}
-              />
+              <DefinitionList title="Headers" entries={headers} />
+              <DefinitionList title="Properties" entries={properties} />
+
+              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
+                <span className="text-xs text-fg-subtle">
+                  {resendBlockedReason ?? 'Copies the body and properties into the send form, ready to edit.'}
+                </span>
+                <button
+                  type="button"
+                  className={secondaryButtonClass}
+                  disabled={!resendable}
+                  title={resendBlockedReason ?? 'Open the send form pre-filled with this message'}
+                  onClick={() => {
+                    if (fullBody == null) return
+                    onResend({ message, body: fullBody, headers, properties })
+                  }}
+                >
+                  Resend message…
+                </button>
+              </div>
             </div>
           </td>
         </tr>

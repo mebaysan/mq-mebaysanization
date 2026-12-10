@@ -33,7 +33,8 @@ import { DestinationList } from '../features/destinations/DestinationList'
 import { FavoriteStar } from '../features/destinations/FavoriteStar'
 import { DestinationPicker } from '../features/destinations/DestinationPicker'
 import { TopicPropertiesDialog } from '../features/destinations/TopicPropertiesDialog'
-import { MessageRow } from '../features/queue/MessageRow'
+import { MessageRow, type ResendSource } from '../features/queue/MessageRow'
+import { draftFromMessage, type ResendDraft } from '../features/queue/resend'
 import { DEFAULT_CAVEAT, PROVIDER_CAVEATS } from '../features/queue/ProviderCaveats'
 import { SendPanel } from '../features/queue/SendPanel'
 
@@ -141,6 +142,18 @@ export default function QueueExplorerPage() {
 
   // Never null: a blank noun would render as a missing word rather than as a loading state.
   const caveats = connection.data ? PROVIDER_CAVEATS[connection.data.provider] : DEFAULT_CAVEAT
+
+  // A row's Resend button hands its message up here; the send panel picks it up by nonce. Lifted to the
+  // page because the panel and the rows are siblings — a window event would do, but this is one parent.
+  // Remembered with the destination it was taken from and only handed to the panel there: if the panel
+  // ever remounts under another destination, a stale draft must not re-apply and send a copy elsewhere.
+  const [resendDraft, setResendDraft] = useState<{ queue: string; draft: ResendDraft } | null>(null)
+  const resend = (source: ResendSource) => {
+    setResendDraft({
+      queue: activeQueue,
+      draft: draftFromMessage(source.message, source.body, source.headers, source.properties, caveats),
+    })
+  }
 
   // Kafka searches server-side (over the full body, across the whole topic). Providers that ignore the
   // query get the same search applied client-side over the page they returned, so the box is never inert.
@@ -489,7 +502,12 @@ export default function QueueExplorerPage() {
                   </div>
                 </div>
 
-                <SendPanel connectionId={connectionId} queueName={activeQueue} caveat={caveats} />
+                <SendPanel
+                  connectionId={connectionId}
+                  queueName={activeQueue}
+                  caveat={caveats}
+                  draft={resendDraft?.queue === activeQueue ? resendDraft.draft : null}
+                />
 
                 {messages.isError && (
                   <ErrorBanner
@@ -596,6 +614,7 @@ export default function QueueExplorerPage() {
                                 queueName={activeQueue}
                                 message={message}
                                 onDelete={caveats.canDeleteOneMessage ? setPendingDelete : null}
+                                onResend={resend}
                               />
                             ))}
                           </tbody>

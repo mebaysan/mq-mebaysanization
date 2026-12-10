@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../../api/client'
 import { useSendMessage } from '../../api/queue'
@@ -14,6 +14,48 @@ import { buttonClass, cardClass, inputClass, secondaryButtonClass } from '../../
 import { ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from '../../components/icons'
 import { useToast } from '../../components/ToastProvider'
 import type { ProviderCaveat } from './ProviderCaveats'
+import type { ResendDraft } from './resend'
+
+/**
+ * Above the body after a Resend: where the form came from, and — the point of it — which of the
+ * original's header fields the resend will not reproduce. Without this the form would read as a
+ * faithful copy of the message, and it is not one.
+ */
+function ResendBanner({ draft, onDismiss }: { draft: ResendDraft; onDismiss: () => void }) {
+  const assigned = draft.notCarried.filter((entry) => entry.reason === 'BROKER_ASSIGNED')
+  const unsettable = draft.notCarried.filter((entry) => entry.reason === 'NOT_SETTABLE')
+  const names = (entries: ResendDraft['notCarried']) => entries.map((entry) => entry.name).join(', ')
+  return (
+    <div className="mb-3 rounded-lg border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs text-fg-muted dark:border-brand-800 dark:bg-brand-900/30">
+      <div className="flex items-start justify-between gap-2">
+        <p>
+          Loaded from message <span className="break-all font-mono text-fg">{draft.sourceMessageId}</span>.
+          Edit anything below, then send — nothing goes out until you press <strong>Send message</strong>.
+        </p>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="shrink-0 font-medium text-brand-700 hover:underline"
+          title="Hide this note (the form keeps its contents)"
+        >
+          Dismiss
+        </button>
+      </div>
+      {assigned.length > 0 && (
+        <p className="mt-1">
+          Assigned afresh by the broker on every send, so not copied: <span className="font-mono">{names(assigned)}</span>.
+        </p>
+      )}
+      {unsettable.length > 0 && (
+        <p className="mt-1 text-amber-800 dark:text-amber-300">
+          This form cannot set <span className="font-mono">{names(unsettable)}</span>, so the resent
+          message goes without the original's values for them.
+        </p>
+      )}
+      {draft.bodyNote && <p className="mt-1">Original body: {draft.bodyNote}</p>}
+    </div>
+  )
+}
 
 /**
  * One labelled row of mutually exclusive pills.
@@ -146,10 +188,13 @@ export function SendPanel({
   connectionId,
   queueName,
   caveat,
+  draft = null,
 }: {
   connectionId: number
   queueName: string
   caveat: ProviderCaveat
+  /** A message to load into the form (from a row's Resend button). Applied once per `nonce`. */
+  draft?: ResendDraft | null
 }) {
   const toast = useToast()
   const send = useSendMessage(connectionId, queueName)
@@ -163,6 +208,35 @@ export function SendPanel({
   // Collapsed by default: the message list is what a user comes to see, and the composer is a
   // deliberate action. It opens on demand and stays open across sends within the same destination.
   const [open, setOpen] = useState(false)
+
+  // The draft is applied while rendering, not in an effect, keyed on its nonce: React's own pattern
+  // for "reset state when a prop changes", and it avoids a frame showing the old contents. Applied once
+  // per nonce, so the user's edits are not overwritten on the next render — but pressing Resend again,
+  // even on the same message, gets a new nonce and reloads it.
+  const [appliedNonce, setAppliedNonce] = useState<number | null>(null)
+  const [banner, setBanner] = useState<ResendDraft | null>(null)
+  if (draft && draft.nonce !== appliedNonce) {
+    setAppliedNonce(draft.nonce)
+    setBanner(draft)
+    setPayload(draft.payload)
+    setKey(draft.key ?? '')
+    if (draft.messageType) setMessageType(draft.messageType)
+    // The target client is deliberately left alone, for the reason given in submit(): it describes this
+    // queue's reader, not the message, and a browse cannot tell which the original was put with.
+    const entries = Object.entries(draft.properties)
+    setRows(entries.length > 0 ? entries.map(([k, v]) => ({ key: k, value: v })) : [{ key: '', value: '' }])
+    setOpen(true)
+  }
+
+  // The composer sits above the list, so the row that was clicked may be a long way down. Bring the
+  // form into view and put the cursor in the body, which is what the user came to edit.
+  const formRef = useRef<HTMLFormElement>(null)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (appliedNonce == null) return
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    bodyRef.current?.focus({ preventScroll: true })
+  }, [appliedNonce])
 
   // Only read the remembered requests once the composer is open — a collapsed panel needs none of them,
   // and the list would otherwise fetch for every destination just by being on the page.
@@ -197,6 +271,7 @@ export function SendPanel({
     if (caveat.hasTargetClient && request.targetClient) setTargetClient(request.targetClient)
     const entries = Object.entries(request.properties)
     setRows(entries.length > 0 ? entries.map(([k, v]) => ({ key: k, value: v })) : [{ key: '', value: '' }])
+    setBanner(null)
     setOpen(true)
   }
 
@@ -218,6 +293,7 @@ export function SendPanel({
         // Clearing it would put the MQRFH2 header back on the very next send, silently reproducing
         // the failure the user had just worked out how to avoid.
         setRows([{ key: '', value: '' }])
+        setBanner(null)
       },
       onError: (err) => toast.error(err instanceof ApiError ? err.message : String(err)),
     })
@@ -239,7 +315,7 @@ export function SendPanel({
   }
 
   return (
-    <form onSubmit={submit} className={`overflow-hidden ${cardClass}`}>
+    <form ref={formRef} onSubmit={submit} className={`scroll-mt-20 overflow-hidden ${cardClass}`}>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -276,7 +352,10 @@ export function SendPanel({
             </p>
           )}
 
+          {banner && <ResendBanner draft={banner} onDismiss={() => setBanner(null)} />}
+
           <textarea
+            ref={bodyRef}
             className={`${inputClass} min-h-28 font-mono`}
             value={payload}
             onChange={(event) => setPayload(event.target.value)}

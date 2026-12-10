@@ -425,6 +425,15 @@ export default function ManualPage() {
           id, persistence, priority, expiry and correlation id all survive — they live in the MQMD, not
           in the header.
         </p>
+        <p>
+          To send a variation of a message that is already there, expand it in the list and press{' '}
+          <strong>Resend message…</strong>. The send panel opens with its body, properties, key and
+          body type filled in and editable; nothing goes out until you press{' '}
+          <strong>Send message</strong>. A note above the body lists the header fields the copy will
+          not carry — those the broker assigns afresh on every send, and JMS headers such as the
+          correlation id that this form has no input for — so the copy never passes for an exact
+          replay.
+        </p>
       </Section>
 
       <Section id="delete" title="7. Delete one message">
