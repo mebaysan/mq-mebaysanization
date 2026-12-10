@@ -143,10 +143,7 @@ export default function QueueExplorerPage() {
   // Never null: a blank noun would render as a missing word rather than as a loading state.
   const caveats = connection.data ? PROVIDER_CAVEATS[connection.data.provider] : DEFAULT_CAVEAT
 
-  // A row's Resend button hands its message up here; the send panel picks it up by nonce. Lifted to the
-  // page because the panel and the rows are siblings — a window event would do, but this is one parent.
-  // Remembered with the destination it was taken from and only handed to the panel there: if the panel
-  // ever remounts under another destination, a stale draft must not re-apply and send a copy elsewhere.
+  // Tagged with its destination so a stale draft never re-applies under another queue.
   const [resendDraft, setResendDraft] = useState<{ queue: string; draft: ResendDraft } | null>(null)
   const resend = (source: ResendSource) => {
     setResendDraft({

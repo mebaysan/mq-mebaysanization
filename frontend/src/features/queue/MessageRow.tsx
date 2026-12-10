@@ -1,13 +1,14 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { ApiError } from '../../api/client'
 import { useMessageDetail } from '../../api/queue'
 import type { QueueMessage } from '../../api/types'
 import { CopyButton } from '../../components/CopyButton'
+import { RefreshIcon } from '../../components/icons'
 import { secondaryButtonClass } from '../../components/Primitives'
 import { canResend } from './resend'
 
-/** What a row hands up when its Resend button is pressed: the message as fully loaded, not the preview. */
+/** The message as fully loaded (not the list preview), handed up by the Resend button. */
 export interface ResendSource {
   message: QueueMessage
   body: string
@@ -83,10 +84,10 @@ export function MessageRow({
    * unavailable right now, and on Kafka it can never exist — a partition is an append-only log.
    */
   onDelete: ((message: QueueMessage) => void) | null
-  /** Loads this message into the send form for editing. It never sends anything by itself. */
   onResend: (source: ResendSource) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  const resendHintId = useId()
 
   // Only fetched on expand, and only when the list view had to cut the body short.
   const detail = useMessageDetail(
@@ -117,8 +118,6 @@ export function MessageRow({
   const headers = detail.data?.headers ?? message.headers
   const properties = detail.data?.properties ?? message.properties
   const resendable = canResend(fullBody, stillTruncated)
-  // Said on the disabled button rather than hidden: the reason a message cannot be copied is itself
-  // information (a tombstone, an undecoded ObjectMessage, a body that has not finished loading).
   const resendBlockedReason = resendable
     ? null
     : fullBody == null
@@ -222,20 +221,24 @@ export function MessageRow({
               <DefinitionList title="Headers" entries={headers} />
               <DefinitionList title="Properties" entries={properties} />
 
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-line pt-3">
-                <span className="text-xs text-fg-subtle">
+              <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <p
+                  id={resendHintId}
+                  className={`min-w-0 text-xs leading-5 ${resendable ? 'text-fg-subtle' : 'text-fg-muted'}`}
+                >
                   {resendBlockedReason ?? 'Copies the body and properties into the send form, ready to edit.'}
-                </span>
+                </p>
                 <button
                   type="button"
-                  className={secondaryButtonClass}
+                  className={`${secondaryButtonClass} shrink-0 self-start sm:self-auto`}
                   disabled={!resendable}
-                  title={resendBlockedReason ?? 'Open the send form pre-filled with this message'}
+                  aria-describedby={resendHintId}
                   onClick={() => {
                     if (fullBody == null) return
                     onResend({ message, body: fullBody, headers, properties })
                   }}
                 >
+                  <RefreshIcon size={14} aria-hidden="true" />
                   Resend message…
                 </button>
               </div>

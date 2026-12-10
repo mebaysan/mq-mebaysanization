@@ -11,48 +11,64 @@ import {
 import type { MessageType, SavedRequest, TargetClient } from '../../api/types'
 import { KeyValueEditor, type KeyValueRow } from '../../components/KeyValueEditor'
 import { buttonClass, cardClass, inputClass, secondaryButtonClass } from '../../components/Primitives'
-import { ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from '../../components/icons'
+import {
+  AlertIcon,
+  ChevronRightIcon,
+  InfoIcon,
+  PlusIcon,
+  StarIcon,
+  TrashIcon,
+  XIcon,
+} from '../../components/icons'
 import { useToast } from '../../components/ToastProvider'
 import type { ProviderCaveat } from './ProviderCaveats'
 import type { ResendDraft } from './resend'
 
-/**
- * Above the body after a Resend: where the form came from, and — the point of it — which of the
- * original's header fields the resend will not reproduce. Without this the form would read as a
- * faithful copy of the message, and it is not one.
- */
+/** Shown after a Resend: where the form came from and which original fields the copy will not carry. */
 function ResendBanner({ draft, onDismiss }: { draft: ResendDraft; onDismiss: () => void }) {
   const assigned = draft.notCarried.filter((entry) => entry.reason === 'BROKER_ASSIGNED')
   const unsettable = draft.notCarried.filter((entry) => entry.reason === 'NOT_SETTABLE')
   const names = (entries: ResendDraft['notCarried']) => entries.map((entry) => entry.name).join(', ')
   return (
-    <div className="mb-3 rounded-lg border border-brand-200 bg-brand-50/60 px-3 py-2 text-xs text-fg-muted dark:border-brand-800 dark:bg-brand-900/30">
-      <div className="flex items-start justify-between gap-2">
+    <div
+      role="status"
+      className="mb-3 flex gap-3 rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-xs leading-5 text-fg-muted dark:border-brand-800 dark:bg-brand-900/30"
+    >
+      <InfoIcon size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-sm font-medium text-fg">Loaded from a browsed message</p>
         <p>
-          Loaded from message <span className="break-all font-mono text-fg">{draft.sourceMessageId}</span>.
-          Edit anything below, then send — nothing goes out until you press <strong>Send message</strong>.
+          <span className="break-all font-mono text-fg">{draft.sourceMessageId}</span>
+          <span className="block sm:inline sm:before:content-['_·_']">
+            Nothing is sent until you press <strong className="font-medium text-fg">Send message</strong>.
+          </span>
         </p>
-        <button
-          type="button"
-          onClick={onDismiss}
-          className="shrink-0 font-medium text-brand-700 hover:underline"
-          title="Hide this note (the form keeps its contents)"
-        >
-          Dismiss
-        </button>
+        {assigned.length > 0 && (
+          <p>
+            Not copied, the broker assigns these on every send:{' '}
+            <span className="break-words font-mono">{names(assigned)}</span>
+          </p>
+        )}
+        {unsettable.length > 0 && (
+          <p className="flex gap-1.5 text-amber-800 dark:text-amber-300">
+            <AlertIcon size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              This form cannot set <span className="break-words font-mono">{names(unsettable)}</span>, so
+              the resent message goes without the original's values for them.
+            </span>
+          </p>
+        )}
+        {draft.bodyNote && <p>Original body: {draft.bodyNote}</p>}
       </div>
-      {assigned.length > 0 && (
-        <p className="mt-1">
-          Assigned afresh by the broker on every send, so not copied: <span className="font-mono">{names(assigned)}</span>.
-        </p>
-      )}
-      {unsettable.length > 0 && (
-        <p className="mt-1 text-amber-800 dark:text-amber-300">
-          This form cannot set <span className="font-mono">{names(unsettable)}</span>, so the resent
-          message goes without the original's values for them.
-        </p>
-      )}
-      {draft.bodyNote && <p className="mt-1">Original body: {draft.bodyNote}</p>}
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss note"
+        title="Hide this note (the form keeps its contents)"
+        className="-m-1.5 grid size-8 shrink-0 place-items-center rounded-md text-fg-subtle transition-colors duration-150 hover:bg-brand-100 hover:text-fg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 dark:hover:bg-brand-900/50"
+      >
+        <XIcon size={16} aria-hidden="true" />
+      </button>
     </div>
   )
 }
@@ -193,7 +209,7 @@ export function SendPanel({
   connectionId: number
   queueName: string
   caveat: ProviderCaveat
-  /** A message to load into the form (from a row's Resend button). Applied once per `nonce`. */
+  /** Loaded into the form once per `nonce`. */
   draft?: ResendDraft | null
 }) {
   const toast = useToast()
@@ -209,10 +225,7 @@ export function SendPanel({
   // deliberate action. It opens on demand and stays open across sends within the same destination.
   const [open, setOpen] = useState(false)
 
-  // The draft is applied while rendering, not in an effect, keyed on its nonce: React's own pattern
-  // for "reset state when a prop changes", and it avoids a frame showing the old contents. Applied once
-  // per nonce, so the user's edits are not overwritten on the next render — but pressing Resend again,
-  // even on the same message, gets a new nonce and reloads it.
+  // Applied during render (React's "reset state on prop change" pattern) so no frame shows stale contents.
   const [appliedNonce, setAppliedNonce] = useState<number | null>(null)
   const [banner, setBanner] = useState<ResendDraft | null>(null)
   if (draft && draft.nonce !== appliedNonce) {
@@ -221,15 +234,12 @@ export function SendPanel({
     setPayload(draft.payload)
     setKey(draft.key ?? '')
     if (draft.messageType) setMessageType(draft.messageType)
-    // The target client is deliberately left alone, for the reason given in submit(): it describes this
-    // queue's reader, not the message, and a browse cannot tell which the original was put with.
+    // Target client is left alone: it describes this queue's reader, not the message.
     const entries = Object.entries(draft.properties)
     setRows(entries.length > 0 ? entries.map(([k, v]) => ({ key: k, value: v })) : [{ key: '', value: '' }])
     setOpen(true)
   }
 
-  // The composer sits above the list, so the row that was clicked may be a long way down. Bring the
-  // form into view and put the cursor in the body, which is what the user came to edit.
   const formRef = useRef<HTMLFormElement>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -356,7 +366,7 @@ export function SendPanel({
 
           <textarea
             ref={bodyRef}
-            className={`${inputClass} min-h-28 font-mono`}
+            className={`${inputClass} ${banner ? 'min-h-48' : 'min-h-28'} resize-y font-mono`}
             value={payload}
             onChange={(event) => setPayload(event.target.value)}
             placeholder="Message body"
