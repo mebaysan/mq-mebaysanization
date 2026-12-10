@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { ApiError } from '../../api/client'
 import { useSendMessage } from '../../api/queue'
@@ -11,9 +11,67 @@ import {
 import type { MessageType, SavedRequest, TargetClient } from '../../api/types'
 import { KeyValueEditor, type KeyValueRow } from '../../components/KeyValueEditor'
 import { buttonClass, cardClass, inputClass, secondaryButtonClass } from '../../components/Primitives'
-import { ChevronRightIcon, PlusIcon, StarIcon, TrashIcon } from '../../components/icons'
+import {
+  AlertIcon,
+  ChevronRightIcon,
+  InfoIcon,
+  PlusIcon,
+  StarIcon,
+  TrashIcon,
+  XIcon,
+} from '../../components/icons'
 import { useToast } from '../../components/ToastProvider'
 import type { ProviderCaveat } from './ProviderCaveats'
+import type { ResendDraft } from './resend'
+
+/** Shown after a Resend: where the form came from and which original fields the copy will not carry. */
+function ResendBanner({ draft, onDismiss }: { draft: ResendDraft; onDismiss: () => void }) {
+  const assigned = draft.notCarried.filter((entry) => entry.reason === 'BROKER_ASSIGNED')
+  const unsettable = draft.notCarried.filter((entry) => entry.reason === 'NOT_SETTABLE')
+  const names = (entries: ResendDraft['notCarried']) => entries.map((entry) => entry.name).join(', ')
+  return (
+    <div
+      role="status"
+      className="mb-3 flex gap-3 rounded-lg border border-brand-200 bg-brand-50/60 p-3 text-xs leading-5 text-fg-muted dark:border-brand-800 dark:bg-brand-900/30"
+    >
+      <InfoIcon size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-1.5">
+        <p className="text-sm font-medium text-fg">Loaded from a browsed message</p>
+        <p>
+          <span className="break-all font-mono text-fg">{draft.sourceMessageId}</span>
+          <span className="block sm:inline sm:before:content-['_·_']">
+            Nothing is sent until you press <strong className="font-medium text-fg">Send message</strong>.
+          </span>
+        </p>
+        {assigned.length > 0 && (
+          <p>
+            Not copied, the broker assigns these on every send:{' '}
+            <span className="break-words font-mono">{names(assigned)}</span>
+          </p>
+        )}
+        {unsettable.length > 0 && (
+          <p className="flex gap-1.5 text-amber-800 dark:text-amber-300">
+            <AlertIcon size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
+            <span>
+              This form cannot set <span className="break-words font-mono">{names(unsettable)}</span>, so
+              the resent message goes without the original's values for them.
+            </span>
+          </p>
+        )}
+        {draft.bodyNote && <p>Original body: {draft.bodyNote}</p>}
+      </div>
+      <button
+        type="button"
+        onClick={onDismiss}
+        aria-label="Dismiss note"
+        title="Hide this note (the form keeps its contents)"
+        className="-m-1.5 grid size-8 shrink-0 place-items-center rounded-md text-fg-subtle transition-colors duration-150 hover:bg-brand-100 hover:text-fg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-500/20 dark:hover:bg-brand-900/50"
+      >
+        <XIcon size={16} aria-hidden="true" />
+      </button>
+    </div>
+  )
+}
 
 /**
  * One labelled row of mutually exclusive pills.
@@ -146,10 +204,13 @@ export function SendPanel({
   connectionId,
   queueName,
   caveat,
+  draft = null,
 }: {
   connectionId: number
   queueName: string
   caveat: ProviderCaveat
+  /** Loaded into the form once per `nonce`. */
+  draft?: ResendDraft | null
 }) {
   const toast = useToast()
   const send = useSendMessage(connectionId, queueName)
@@ -163,6 +224,29 @@ export function SendPanel({
   // Collapsed by default: the message list is what a user comes to see, and the composer is a
   // deliberate action. It opens on demand and stays open across sends within the same destination.
   const [open, setOpen] = useState(false)
+
+  // Applied during render (React's "reset state on prop change" pattern) so no frame shows stale contents.
+  const [appliedNonce, setAppliedNonce] = useState<number | null>(null)
+  const [banner, setBanner] = useState<ResendDraft | null>(null)
+  if (draft && draft.nonce !== appliedNonce) {
+    setAppliedNonce(draft.nonce)
+    setBanner(draft)
+    setPayload(draft.payload)
+    setKey(draft.key ?? '')
+    if (draft.messageType) setMessageType(draft.messageType)
+    // Target client is left alone: it describes this queue's reader, not the message.
+    const entries = Object.entries(draft.properties)
+    setRows(entries.length > 0 ? entries.map(([k, v]) => ({ key: k, value: v })) : [{ key: '', value: '' }])
+    setOpen(true)
+  }
+
+  const formRef = useRef<HTMLFormElement>(null)
+  const bodyRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    if (appliedNonce == null) return
+    formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    bodyRef.current?.focus({ preventScroll: true })
+  }, [appliedNonce])
 
   // Only read the remembered requests once the composer is open — a collapsed panel needs none of them,
   // and the list would otherwise fetch for every destination just by being on the page.
@@ -197,6 +281,7 @@ export function SendPanel({
     if (caveat.hasTargetClient && request.targetClient) setTargetClient(request.targetClient)
     const entries = Object.entries(request.properties)
     setRows(entries.length > 0 ? entries.map(([k, v]) => ({ key: k, value: v })) : [{ key: '', value: '' }])
+    setBanner(null)
     setOpen(true)
   }
 
@@ -218,6 +303,7 @@ export function SendPanel({
         // Clearing it would put the MQRFH2 header back on the very next send, silently reproducing
         // the failure the user had just worked out how to avoid.
         setRows([{ key: '', value: '' }])
+        setBanner(null)
       },
       onError: (err) => toast.error(err instanceof ApiError ? err.message : String(err)),
     })
@@ -239,7 +325,7 @@ export function SendPanel({
   }
 
   return (
-    <form onSubmit={submit} className={`overflow-hidden ${cardClass}`}>
+    <form ref={formRef} onSubmit={submit} className={`scroll-mt-20 overflow-hidden ${cardClass}`}>
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
@@ -276,8 +362,11 @@ export function SendPanel({
             </p>
           )}
 
+          {banner && <ResendBanner draft={banner} onDismiss={() => setBanner(null)} />}
+
           <textarea
-            className={`${inputClass} min-h-28 font-mono`}
+            ref={bodyRef}
+            className={`${inputClass} ${banner ? 'min-h-48' : 'min-h-28'} resize-y font-mono`}
             value={payload}
             onChange={(event) => setPayload(event.target.value)}
             placeholder="Message body"

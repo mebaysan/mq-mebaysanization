@@ -1,10 +1,20 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 
 import { ApiError } from '../../api/client'
 import { useMessageDetail } from '../../api/queue'
 import type { QueueMessage } from '../../api/types'
 import { CopyButton } from '../../components/CopyButton'
+import { RefreshIcon } from '../../components/icons'
 import { secondaryButtonClass } from '../../components/Primitives'
+import { canResend } from './resend'
+
+/** The message as fully loaded (not the list preview), handed up by the Resend button. */
+export interface ResendSource {
+  message: QueueMessage
+  body: string
+  headers: Record<string, string>
+  properties: Record<string, string>
+}
 
 /** Entries as one-per-line `key=value`, matching the bulk-edit format the send form reads back. */
 function entriesToText(entries: Record<string, string>): string {
@@ -63,6 +73,7 @@ export function MessageRow({
   queueName,
   message,
   onDelete,
+  onResend,
 }: {
   connectionId: number
   queueName: string
@@ -73,8 +84,10 @@ export function MessageRow({
    * unavailable right now, and on Kafka it can never exist — a partition is an append-only log.
    */
   onDelete: ((message: QueueMessage) => void) | null
+  onResend: (source: ResendSource) => void
 }) {
   const [expanded, setExpanded] = useState(false)
+  const resendHintId = useId()
 
   // Only fetched on expand, and only when the list view had to cut the body short.
   const detail = useMessageDetail(
@@ -101,6 +114,17 @@ export function MessageRow({
     }
   })()
   const displayBody = pretty && prettyBody ? prettyBody : (fullBody ?? '(no body)')
+
+  const headers = detail.data?.headers ?? message.headers
+  const properties = detail.data?.properties ?? message.properties
+  const resendable = canResend(fullBody, stillTruncated)
+  const resendBlockedReason = resendable
+    ? null
+    : fullBody == null
+      ? 'This message has no body the send form can reproduce.'
+      : detail.isError
+        ? 'The full body could not be loaded, and resending the preview would send a cut-off copy.'
+        : 'Waiting for the full body — the preview is cut short.'
 
   return (
     <>
@@ -194,11 +218,30 @@ export function MessageRow({
                 )}
               </div>
 
-              <DefinitionList title="Headers" entries={detail.data?.headers ?? message.headers} />
-              <DefinitionList
-                title="Properties"
-                entries={detail.data?.properties ?? message.properties}
-              />
+              <DefinitionList title="Headers" entries={headers} />
+              <DefinitionList title="Properties" entries={properties} />
+
+              <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+                <p
+                  id={resendHintId}
+                  className={`min-w-0 text-xs leading-5 ${resendable ? 'text-fg-subtle' : 'text-fg-muted'}`}
+                >
+                  {resendBlockedReason ?? 'Copies the body and properties into the send form, ready to edit.'}
+                </p>
+                <button
+                  type="button"
+                  className={`${secondaryButtonClass} shrink-0 self-start sm:self-auto`}
+                  disabled={!resendable}
+                  aria-describedby={resendHintId}
+                  onClick={() => {
+                    if (fullBody == null) return
+                    onResend({ message, body: fullBody, headers, properties })
+                  }}
+                >
+                  <RefreshIcon size={14} aria-hidden="true" />
+                  Resend message…
+                </button>
+              </div>
             </div>
           </td>
         </tr>

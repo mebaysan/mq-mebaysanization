@@ -124,6 +124,16 @@ you the broker-assigned ID — the same one the message shows in the list.
 the last `mqmanager.requests.history-per-destination` (default **10**) sends, plus any request you save
 under a **name** (up to 120 characters), which is never evicted. Either can be re-sent without retyping.
 
+**Resend a browsed message.** Expand any message in the list and press **Resend message…** at the bottom.
+The send panel opens with that message's full body, its properties (record headers on Kafka), its Kafka
+key and — on the JMS brokers — Text or Bytes to match the original, all editable. Nothing is sent until you
+press **Send message**. A note above the body names what the copy does *not* carry: header fields the
+broker assigns to every send (`JMSMessageID`, `JMSTimestamp`, `KafkaOffset`, and broker-set properties such
+as `JMSXDeliveryCount`, …) and JMS header fields the
+form has no input for (`JMSCorrelationID`, `JMSType`, `JMSReplyTo`, a non-default priority, delivery mode
+or expiry). The button stays disabled while a cut-off body is still loading, and for a message with no body
+the form can reproduce (an `ObjectMessage`, a `StreamMessage`, a Kafka tombstone).
+
 ### 6. Delete one message
 
 Where supported, each row has **Delete**. The answer is precise — read it:
